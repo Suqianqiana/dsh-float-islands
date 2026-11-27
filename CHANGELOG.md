@@ -2,6 +2,17 @@
 
 All notable changes to Float Islands. The format follows Keep a Changelog and the project uses SemVer.
 
+## [1.3.1-rc.3] — 2026-11-28
+
+### Fixed
+
+- **Compact sidebar did nothing on the live shell.** The "already fits" guard compared the new target height against the CURRENT height of the scroll region. Once the fit was applied the two are identical, so the very next layout pass (any sidebar mutation, any window resize) read it as "nothing to reclaim", removed the inline styles, and the panel jumped back — the switch looked completely dead. The guard now compares against the available height (`innerHeight - column top - chrome`), so the applied state is stable and the panel only reverts when the list really does fill the column.
+
+### Notes
+
+- Live re-measure after the fix (short list, 1494×886): scroll region 562px → 66px, column 850px → 354px, footer y 706 → 210. Then a resize, a sidebar mutation and another resize: height stayed 66px / column stayed 354px across all three passes.
+- Regression assertion added to the short-list test (two extra resize passes must not undo the fit); 22 tests pass.
+
 ## [1.3.1-rc.2] — 2026-11-28
 
 ### Changed

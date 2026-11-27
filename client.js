@@ -819,9 +819,14 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
         const cap = window.innerHeight - Math.max(0, colRect.top) - chrome;
         if (cap <= 60) return;
         const target = Math.round(Math.min(content, cap));
-        // The list already fills the space (or overflows it): leave the host
-        // layout exactly as it is.
-        if (target >= Math.round(srRect.height) - 1) { clearSidebarFit(); return; }
+        // A list that fills (or overflows) the available height needs no help:
+        // the native flex layout already spends every pixel. Compare against
+        // the AVAILABLE height, never against the current height — once the fit
+        // is applied the two are equal, and the previous version read that as
+        // "nothing to reclaim", undid itself on the very next pass, and made
+        // the switch look dead on the live shell.
+        if (target >= cap - 1) { clearSidebarFit(); return; }
+        // Already at the right height: keep it.
         if (fitTargets && fitTargets.col === col && Math.abs(target - srRect.height) <= 1) return;
         sr.style.setProperty('height', target + 'px', 'important');
         sr.style.setProperty('flex', '0 0 auto', 'important');
@@ -1614,6 +1619,7 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
     };
   },
 });
+
 
 
 

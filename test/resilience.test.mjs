@@ -125,6 +125,16 @@ test('the native column shrinks to its content once entries moved out (1.3.1-rc.
   assert.equal(sr.style.flex, '0 0 auto', 'the region stops growing');
   assert.equal(col.style.height, 'fit-content', 'the column sizes itself');
   assert.equal(col.style.alignSelf, 'start', 'and stops stretching in the shell grid');
+
+  // Regression (1.3.1-rc.3): the first version compared the target against the
+  // CURRENT height, so every later pass read the applied fit as "nothing to
+  // reclaim" and undid it — the switch looked dead on the live shell.
+  host.w.dispatchEvent(new host.w.Event('resize'));
+  await app.settle(60);
+  assert.equal(sr.style.height, '66px', 'a second pass keeps the fit instead of undoing it');
+  host.w.dispatchEvent(new host.w.Event('resize'));
+  await app.settle(60);
+  assert.equal(sr.style.height, '66px', 'and it stays put over repeated passes');
 });
 
 test('a list that already fills the column keeps the native layout (1.3.1-rc.2)', async (t) => {
