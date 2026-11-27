@@ -2,6 +2,17 @@
 
 All notable changes to Float Islands. The format follows Keep a Changelog and the project uses SemVer.
 
+## [1.3.1-rc.1] — 2026-11-28
+
+### Fixed
+
+- The account dropdown (host `<Menu portal>`, positioned with CSS `anchor()` against the native trigger) now re-anchors next to the island tile that was clicked when its native row is migrated/hidden, instead of popping up at the empty native spot. Implemented purely with short-lived inline styles on the portaled card; the host component and its CSS-anchor machinery are untouched.
+
+### Investigated (no code change)
+
+- "Today's cost" entry composition: `dsh-cost-meter` injects a `div.cm-footer-stack` through the `sidebar.footer.action` slot — it is not a `button`, so the island scanner never migrates it; what the settings list shows as excluded is a legacy label-regex fallback. The three visible cost components (today's total, peak/off-peak bar, model summary) render in place and are not entries.
+- Bottom gap: live DOM measurement confirmed the gap is `scrollRegion { flex: 1 1 0%; height: 646px }` stretching while its only real content (`regionArea`, the workspace list) is 188px. Six experimental flex overrides were measured on the live host; every one collapsed the workspace list (`clientHeight: 0`), reproducing the previously rejected "squashed list" result. Conclusion: the gap cannot be fixed by flex/height overrides on these containers without harming the workspace list; left as-is pending a different approach. No CSS from this investigation was kept.
+
 ## [1.3.0] — 2026-11-27
 
 First public release. Consolidates 1.3.0-rc.1 (robust entry sourcing, scanner

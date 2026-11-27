@@ -849,6 +849,57 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
       } catch (e) {}
     }
 
+    // ---------- account menu redirect (1.3.1) ----------
+    // The host renders the account dropdown through <Menu portal> and anchors
+    // it (CSS anchor()) to the NATIVE trigger. When that row is migrated/hidden,
+    // clicking the island tile still opens the menu but it appears at the empty
+    // native spot. We leave the host component untouched and only re-place the
+    // already-portaled [role=menu] card with inline styles (highest priority),
+    // anchored to the tile that was actually clicked. The observer is short
+    // lived and always torn down, so no global state is left behind.
+    const ACCOUNT_MENU_IDLE_MS = 1400;
+    function relocateAccountMenu(anchorEl) {
+      if (!anchorEl || typeof MutationObserver === 'undefined') return;
+      let done = false;
+      let observer = null;
+      let timer = null;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        if (timer) clearTimeout(timer);
+        if (observer) { try { observer.disconnect(); } catch (e) {} }
+      };
+      const place = () => {
+        // The account menu is the portaled card carrying data-anchor-side, and
+        // it is NOT one of ours (ours live under [data-float-islands]).
+        // AccountMenu renders with side="top", so its portaled card carries
+        // data-anchor-side="top" — restrict to that to avoid catching other
+        // portaled menus (context menus, submenus) that open at the same time.
+        const card = [...document.querySelectorAll('[role="menu"][data-anchor-side="top"]')]
+          .find((m) => !m.closest('[data-float-islands]'));
+        if (!card) return false;
+        const r = anchorEl.getBoundingClientRect();
+        const st = card.style;
+        // Kill every CSS-anchor / inset declaration from the host rules, then
+        // pin the card just above the clicked tile using fixed coordinates.
+        st.setProperty('position', 'fixed', 'important');
+        st.setProperty('position-anchor', 'none', 'important');
+        st.setProperty('inset', 'auto', 'important');
+        st.setProperty('top', 'auto', 'important');
+        st.setProperty('bottom', Math.max(8, window.innerHeight - r.top + 6) + 'px', 'important');
+        st.setProperty('left', Math.max(8, Math.min(r.left, window.innerWidth - 240)) + 'px', 'important');
+        st.setProperty('right', 'auto', 'important');
+        st.setProperty('margin', '0', 'important');
+        st.setProperty('z-index', '2147483000', 'important');
+        finish();
+        return true;
+      };
+      observer = new MutationObserver(() => { if (place()) finish(); });
+      observer.observe(document.body, { childList: true, subtree: true });
+      timer = setTimeout(finish, ACCOUNT_MENU_IDLE_MS);
+      if (place()) finish(); // already open (re-click while open)
+    }
+
     // ---------- Island ----------
     // `runtime` carries the host services the island needs at click time. The
     // previous version took the layout service as an argument and dropped it,
@@ -1288,7 +1339,13 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
           const label = labelOf(entry);
           return h('button', {
             type: 'button', key: entry.id, className: 'fi-tile', 'aria-label': label,
-            onClick: (ev) => { ev.stopPropagation?.(); clickNative(entry); },
+            onClick: (ev) => {
+              ev.stopPropagation?.();
+              if (ACCOUNT_LABEL.test((entry.id || '') + ' ' + (entry.label || ''))) {
+                relocateAccountMenu(ev.currentTarget);
+              }
+              clickNative(entry);
+            },
           }, iconNode(entry),
             prefs.showLabels ? h('span', { className: 'fi-label' }, label) : null,
             h('span', { className: 'fi-tip' }, label));

@@ -44,6 +44,29 @@ test('a tile keeps its icon after its row is unpinned at runtime', async (t) => 
   assert.ok(app.tile('插件商店').innerHTML.includes('<svg'), 'the cached icon must survive the unpin');
 });
 
+test('the account menu is relocated next to the island tile (1.3.1)', async (t) => {
+  const host = await createHost(sidebarHtml());
+  // Account is excluded by default, so opt it in explicitly like a user would.
+  const app = await mount(host, { prefs: { _v: 16, hideMigrated: true, migrated: ['账号菜单'] } });
+  t.after(() => app.teardown());
+  assert.ok(app.tiles().includes('账号菜单'), 'account entry is migrated into the island');
+
+  // Simulate the host's portaled account menu appearing on click.
+  const menu = host.w.document.createElement('div');
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('data-anchor-side', 'top');
+  host.w.document.body.appendChild(menu);
+
+  await app.click('账号菜单');
+  await app.settle(60);
+
+  assert.equal(menu.style.position, 'fixed', 'inline position overrides CSS anchor');
+  assert.equal(menu.style.positionAnchor, 'none', 'CSS anchor positioning is disabled');
+  assert.equal(menu.style.zIndex, '2147483000', 'menu is raised above the island');
+  assert.ok(menu.style.left, 'a tile-relative left coordinate is set');
+  assert.ok(menu.style.bottom, 'a tile-relative bottom coordinate is set');
+});
+
 test('a host without a layout service does not throw on click', async (t) => {
   const host = await createHost(sidebarHtml());
   const app = await mount(host, { noLayout: true, prefs: { _v: 16 } });
