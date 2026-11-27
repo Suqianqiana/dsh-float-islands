@@ -26,6 +26,7 @@ export function sidebarHtml(options = {}) {
   return [
     '<div data-slot="root"><div class="pI_x6G_frame">',
     '  <aside data-slot="sidebar">',
+    '   <div class="pI_x6G_sidebarCol">',
     '    <div class="_headerRow"><button data-sidebar-toggle aria-label="隐藏侧栏">H</button></div>',
     '    <div class="_newSessionRow"><button aria-label="新建会话">' + SVG + '新建会话</button></div>',
     '    <nav aria-label="主导航">',
@@ -36,6 +37,7 @@ export function sidebarHtml(options = {}) {
     '    <div class="_scrollRegion"><div class="_regionArea"><button aria-label="工作区甲">WS</button></div></div>',
     '    <div class="_footArea"><button aria-label="' + foot + '">' + SVG + foot + '</button><div class="cm-footer-stack">今日 0</div></div>',
     '    <div class="_settingsArea"><button aria-label="' + account + '">ACC</button></div>',
+    '   </div>',
     '  </aside>',
     '  <main data-slot="main"></main>',
     '</div></div>',

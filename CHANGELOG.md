@@ -2,6 +2,25 @@
 
 All notable changes to Float Islands. The format follows Keep a Changelog and the project uses SemVer.
 
+## [1.3.1-rc.2] — 2026-11-28
+
+### Changed
+
+- The account dropdown now opens to the **right** of the island tile, top-aligned, and flips or clamps itself back into the viewport when there is no room. After a click the pointer and the eye are already on the right, and the menu no longer covers the island column. Verified on the live shell.
+
+### Added
+
+- **Compact sidebar** (`compactSidebar`, on by default): once the entries live in the island, the native column shrinks to its real content height, so the space vacated by migrated entries stops being a dead block between the workspace list and the cost cards.
+- A "Compact sidebar" switch in settings, right below "Hide migrated native entries"; turning it off restores the untouched native layout.
+
+### Fixed
+
+- The bottom gap that survived three earlier rounds. Root cause: the scroll chain is `flex: 1 1 0%` all the way down, so the shell grid stretches the column to the full frame height while its only content is the (short) workspace list — and every auto-height override resolves the intrinsic height to 0, squashing the list. The fix hands the scroll region an explicit height equal to its measured content (plus the scroll area's leading offset), capped by the viewport, and lets the column size itself. A list that already fills or overflows the column is left completely untouched.
+
+### Notes
+
+- Live measurements on DSH 0.2.2-rc.5 (1494×886 viewport): short content → scroll region 562px → 66px, column 850px → 354px, footer moves y=706 → y=210, workspace rows keep `clientHeight 56` (nothing squashed); long content → no inline styles written at all.
+
 ## [1.3.1-rc.1] — 2026-11-28
 
 ### Fixed
