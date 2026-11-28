@@ -2,6 +2,19 @@
 
 All notable changes to Float Islands. The format follows Keep a Changelog and the project uses SemVer.
 
+## [1.3.1-rc.6] — 2026-11-28
+
+### Fixed
+
+- **The footer flickered between "cost card only" and "cost card + 知识中心 + 会话与工作区".** The host re-renders its own footer rows (cost meter ticks, cardian label updates, session-manager state) and React writes `style.display` back onto the *same* node, which resets the priority of our inline `!important` declaration — the entries popped back in, and nothing took them out again until some unrelated mutation triggered a new pass.
+- Hiding is now keyed on attributes (`data-fi-hidden` on entries and collapsed panel boxes, `data-fi-foot-hidden` on collapsed footer boxes) backed by a stylesheet rule `[data-fi-hidden], [data-fi-foot-hidden] { display: none !important }`. React never touches attributes it does not own, so a re-render can no longer un-hide a migrated entry. The footer content probe skips anything inside `[data-fi-hidden]`, so the collapse decision no longer depends on what the host did to the inline style a millisecond earlier.
+- `restoreNativeButtons()` clears every attribute as well as the inline styles.
+
+### Notes
+
+- Live verification (60 samples, 400ms apart, 24s): `会话与工作区` and `知识中心` stayed ATTR / 0px, footer height stayed 149px, collapsed-box count stayed 3 — a single state for the whole window, no flip.
+- 25 tests pass; one new test replays the exact failure: React writes `style.display = 'flex'` back onto a migrated button and the wrapper must stay collapsed.
+
 ## [1.3.1-rc.5] — 2026-11-28
 
 ### Fixed

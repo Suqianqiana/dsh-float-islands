@@ -185,3 +185,31 @@ test('a hidden entry leaves no hole when its wrapper is not a button (1.3.1-rc.5
   assert.equal(wrap.style.display, 'none');
   assert.notEqual(foot.style.display, 'none', 'the cost card keeps the footer alive');
 });
+
+test('a host re-render cannot un-hide a migrated entry (1.3.1-rc.6)', async (t) => {
+  const html = sidebarHtml().replace(
+    '<div class="cm-footer-stack">今日 0</div>',
+    '<div class="remoteWrap"><button aria-label="Remote">R</button></div><div class="cm-footer-stack">今日 0</div>'
+  );
+  const host = await createHost(html);
+  const doc = host.w.document;
+  const wrap = doc.querySelector('.remoteWrap');
+  const btn = wrap.querySelector('button');
+  const card = doc.querySelector('.cm-footer-stack');
+  Object.defineProperty(card, 'offsetWidth', { value: 240, configurable: true });
+  Object.defineProperty(card, 'offsetHeight', { value: 48, configurable: true });
+  const app = await mount(host, { prefs: { _v: 16, hideMigrated: true, migrated: ['Remote'] } });
+  t.after(() => app.teardown());
+  await app.settle(260);
+  assert.equal(btn.getAttribute('data-fi-hidden'), '1');
+  assert.equal(wrap.getAttribute('data-fi-foot-hidden'), '1');
+
+  // The host (cost meter, cardian, session manager) re-renders its own row and
+  // React writes style.display back onto the same node, erasing our inline
+  // !important. That is what made the footer pop in and out on the live shell.
+  btn.style.display = 'flex';
+  doc.querySelector('[data-slot="sidebar"]').appendChild(doc.createElement('span'));
+  await app.settle(220);
+  assert.equal(btn.getAttribute('data-fi-hidden'), '1', 'the attribute survives the re-render');
+  assert.equal(wrap.getAttribute('data-fi-foot-hidden'), '1', 'the wrapper stays collapsed');
+});

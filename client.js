@@ -560,6 +560,11 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
   display: inline-flex; align-items: center; justify-content: center;
   width: 18px; height: 18px; font-size: 12px; color: var(--dsw-alias-label-secondary);
 }
+/* Hidden native entries are keyed on an attribute, not only on inline style:
+   host and plugin components re-render their own footer rows (cost meter ticks,
+   cardian label updates) and React writes style.display back on the same node,
+   which erased our inline !important and made the entries pop in and out. */
+[data-fi-hidden], [data-fi-foot-hidden] { display: none !important; }
 `;
 
     // ---------- helpers ----------
@@ -775,8 +780,14 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
           const migrate = isMigrated(entry, prefs);
           const hide = prefs.enabled && prefs.hideMigrated && migrate;
           btn.style.setProperty('display', hide ? 'none' : '', 'important');
+          if (hide) btn.setAttribute('data-fi-hidden', '1');
+          else btn.removeAttribute('data-fi-hidden');
           const row = btn.closest('[class*="_panelEntry"], [class*="_panelRow"]');
-          if (row) row.style.setProperty('display', hide ? 'none' : '', 'important');
+          if (row) {
+            row.style.setProperty('display', hide ? 'none' : '', 'important');
+            if (hide) row.setAttribute('data-fi-hidden', '1');
+            else row.removeAttribute('data-fi-hidden');
+          }
         }
         // Collapse any container whose buttons are ALL hidden, so no dead
         // gap remains between new-session / workspace / account rows.
@@ -799,10 +810,12 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
           if (!anyVisible) {
             box.style.setProperty('display', 'none', 'important');
             box.style.setProperty('margin', '0', 'important');
+            box.setAttribute('data-fi-hidden', '1');
             panelsCollapsed = true;
           } else {
             box.style.removeProperty('display');
             box.style.removeProperty('margin');
+            box.removeAttribute('data-fi-hidden');
           }
         }
         document.body.classList.toggle('fi-panels-collapsed', panelsCollapsed);
@@ -829,6 +842,9 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
             el.removeAttribute('data-fi-foot-hidden');
           }
           const visibleLeaf = (el) => {
+            // An entry we hid is not content, no matter what its own inline
+            // style says right now: the host may have just re-rendered it.
+            if (el.closest('[data-fi-hidden]')) return false;
             if (el.offsetHeight < 1 || el.offsetWidth < 1) return false;
             if (el.children.length > 0) return false;
             const cs = getComputedStyle(el);
@@ -886,6 +902,7 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
 
     function restoreNativeButtons() {
       try {
+        for (const el of document.querySelectorAll('[data-fi-hidden]')) el.removeAttribute('data-fi-hidden');
         for (const btn of buttonsRef.values()) {
           if (!btn.isConnected) continue;
           btn.style.removeProperty('display');
