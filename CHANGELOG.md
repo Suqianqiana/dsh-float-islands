@@ -2,6 +2,25 @@
 
 All notable changes to Float Islands. The format follows Keep a Changelog and the project uses SemVer.
 
+## [1.4.0-rc.1] — 2026-11-29
+
+### Added
+
+- **Follows the wallpaper engine's left sidebar liquid glass.** When the engine's `左侧栏液态玻璃` is on, the island paints itself with the engine's own recipe instead of its own: the same tint `color-mix`, the same white sheen gradient, the same frost `blur/saturate/brightness/contrast` and the accent-tinted edge — all read straight from the custom properties the engine publishes, so dragging its sliders moves the island in the same frame.
+- New switch **跟随左侧栏液态玻璃 / Follow the sidebar liquid glass** (`followWeGlass`, on by default). Off = today's behaviour.
+- New switch **吸附时直角 / Square corners when docked** (`dockSquare`, on by default): the docked island's right-hand corners are square unless the user asks for the old 18px rounding.
+- New switch **吸附时显示描边 / Outline when docked** (`dockBorder`, off by default): brings the 1px hairline back for users who want the panel edge to read.
+
+### Changed
+
+- The docked island no longer draws an outline or the 2px accent bar on its right edge. Both read as a seam between the island and the native sidebar `(1px rgba(255,255,255,.12) hairline at the top and right, plus the brand-coloured `::after` strip)`; the hairline is now opt-in via `dockBorder` and the accent strip is gone for good.
+
+### Notes
+
+- Contract verified on the live shell: `body[data-we-wallpaper][data-we-glass-page][data-we-left-sidebar=on]`; engine vars live on `body` and are inherited by the island. Island and sidebar then report byte-identical values — background `color(srgb 0.129412 0.101961 0.109804 / 0.64945)` and `backdrop-filter: blur(15px) saturate(1.3) brightness(1.04) contrast(1.01)` on both.
+- Seam check by pixel scan: before the fix the column at image x=65 read (88–99, 86–95, 91–97) against a (32–44, 25–37, 26–31) panel; after, the same column reads (28, 21, 23) — identical to its neighbours. The top edge lost its (61,62,71) row the same way.
+- 32 tests pass (7 new: follow class on/off/live, square corners default and off, outline default and on).
+
 ## [1.3.1-rc.6] — 2026-11-28
 
 ### Fixed

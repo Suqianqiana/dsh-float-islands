@@ -63,6 +63,12 @@ window.__ModuleLoader__.load({
         hideMigratedHint: '选中的入口进浮岛后从原生侧栏隐藏；未选中的保留',
         glass: '毛玻璃效果',
         glassHint: '壁纸引擎启用时自动使用更轻的玻璃层',
+        followWeGlass: '跟随左侧栏液态玻璃',
+        followWeGlassHint: '壁纸引擎打开「左侧栏液态玻璃」时，浮岛套用同一张配方（底色 / 釉光 / 霜 / 边框），拖动它的滑杆浮岛同步变化',
+        dockSquare: '吸附时直角',
+        dockSquareHint: '吸附在左侧时，浮岛右侧上下两个角保持直角；关闭则恢复圆角',
+        dockBorder: '吸附时显示描边',
+        dockBorderHint: '吸附状态下给浮岛保留 1px 描边（默认关闭，贴边不留细线）',
         showLabels: '显示入口名称',
         showLabelsHint: '关闭后只显示图标，hover 显示名称',
         position: '停靠位置',
@@ -110,6 +116,12 @@ window.__ModuleLoader__.load({
         hideMigratedHint: 'Migrated entries disappear from the native sidebar; unticked ones stay',
         glass: 'Frosted glass',
         glassHint: 'Uses the lighter glass layer while a wallpaper engine is active',
+        followWeGlass: 'Follow the sidebar liquid glass',
+        followWeGlassHint: 'When the wallpaper engine turns on "Left sidebar liquid glass", the island reuses the same recipe (tint / sheen / frost / border) and follows its sliders live',
+        dockSquare: 'Square corners when docked',
+        dockSquareHint: 'Keeps the docked island flush with square top-right and bottom-right corners; turn off to bring the rounded corners back',
+        dockBorder: 'Outline when docked',
+        dockBorderHint: 'Keeps the 1px hairline around the docked island (off by default, so no seam lines against the shell)',
         showLabels: 'Show entry names',
         showLabelsHint: 'Off shows icons only; names appear on hover',
         position: 'Side',
@@ -169,6 +181,14 @@ window.__ModuleLoader__.load({
       // page or the first-run row), never a surprise on first launch.
       hideMigrated: false,
       glass: true,
+      // Follow the wallpaper engine's "left sidebar liquid glass" recipe.
+      followWeGlass: true,
+      // Docked island: square right-hand corners by default; turn off to keep
+      // the rounded 18px corners it shipped with.
+      dockSquare: true,
+      // The docked island ships without an outline; the switch brings the 1px
+      // hairline back for anyone who wants the panel edge to read.
+      dockBorder: false,
       position: 'left',      // float side: left | right
       offset: 268,
       order: [],
@@ -270,6 +290,27 @@ window.__ModuleLoader__.load({
     }
 
     // ---------- wallpaper coexistence ----------
+    // The wallpaper engine marks the document, not us. `data-we-wallpaper` is the
+    // wallpaper layer; `data-we-glass-page` + `data-we-left-sidebar` are the page
+    // glass anchor and its "left sidebar liquid glass" switch. Mirroring the
+    // sidebar recipe only makes sense while both are on.
+    function useWeGlass() {
+      const read = () => typeof document !== 'undefined' && !!document.body &&
+        document.body.hasAttribute('data-we-glass-page') &&
+        document.body.hasAttribute('data-we-left-sidebar');
+      const [on, setOn] = useState(read);
+      useEffect(() => {
+        if (typeof MutationObserver === 'undefined' || !document.body) return;
+        const mo = new MutationObserver(() => setOn(read()));
+        mo.observe(document.body, {
+          attributes: true,
+          attributeFilter: ['data-we-glass-page', 'data-we-left-sidebar'],
+        });
+        return () => mo.disconnect();
+      }, []);
+      return on;
+    }
+
     function useWallpaperActive() {
       const read = () => typeof document !== 'undefined' &&
         (document.body?.hasAttribute('data-we-wallpaper') ||
@@ -344,6 +385,32 @@ window.__ModuleLoader__.load({
 .fi-root.fi-resize-gesture { transition: none !important; }
 body.fi-dragging-body { user-select: none !important; }
 .fi-root.fi-solid { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--dsw-alias-bg-layer-1, #1e1e22); }
+/* ── Wallpaper-engine liquid glass (1.4.0) ───────────────────────────────────
+   The engine paints its "left sidebar liquid glass" from a recipe it publishes
+   as custom properties on the root. When that switch is on we paint the island
+   with the very same recipe — tint mix, sheen gradient, frost, accent border —
+   instead of inventing our own glass, so the two panels always match and a
+   slider drag moves both in the same frame. Gated on the two body anchors the
+   engine sets plus our own switch (fi-follow-we); the specificity beats
+   .fi-root.fi-solid, so no !important is needed and the rule simply stops
+   matching when the engine turns its switch off. */
+body[data-we-glass-page][data-we-left-sidebar] .fi-root.fi-follow-we {
+  background-color: color-mix(in srgb,
+    var(--we-readability-base, #ffffff) calc(var(--we-readability-floor, 0) * 100%),
+    color-mix(in srgb, var(--we-surface-tint-light, #ffffff) calc(var(--we-left-sidebar-alpha, 0.22) * 100%), transparent) calc((1 - var(--we-readability-floor, 0)) * 100%));
+  background-image: linear-gradient(180deg,
+    rgba(255, 255, 255, var(--we-panel-sheen-a, 0.10)) 0%,
+    rgba(255, 255, 255, var(--we-panel-sheen-b, 0.03)) 38%,
+    rgba(255, 255, 255, var(--we-panel-sheen-c, 0.05)) 100%);
+  border-color: color-mix(in srgb, var(--we-accent, #4f8cff) 14%, rgba(255, 255, 255, 0.14));
+  backdrop-filter: blur(var(--we-left-sidebar-blur, 18px)) saturate(var(--we-saturate, 1.8)) brightness(var(--we-glass-brightness, 1.04)) contrast(1.01);
+  -webkit-backdrop-filter: blur(var(--we-left-sidebar-blur, 18px)) saturate(var(--we-saturate, 1.8)) brightness(var(--we-glass-brightness, 1.04)) contrast(1.01);
+}
+body[data-ds-dark-theme][data-we-glass-page][data-we-left-sidebar] .fi-root.fi-follow-we {
+  background-color: color-mix(in srgb,
+    var(--we-readability-base, #ffffff) calc(var(--we-readability-floor, 0) * 100%),
+    color-mix(in srgb, var(--we-surface-tint-dark, #0d1524) calc(var(--we-left-sidebar-alpha, 0.22) * 100%), transparent) calc((1 - var(--we-readability-floor, 0)) * 100%));
+}
 .fi-root.fi-right { left: auto; }
 .fi-root.fi-sm { --fi-tile: 38px; padding: 8px 6px; gap: 6px; }
 .fi-root.fi-md { --fi-tile: 44px; }
@@ -361,17 +428,17 @@ body.fi-dragging-body { user-select: none !important; }
   width: var(--fi-dock-w); box-sizing: border-box;
   border-radius: 0 18px 18px 0; padding: 14px 7px;
   justify-content: flex-start; gap: 10px;
-  border-left: 0; overflow-y: auto;
+  /* Flush against the shell on three sides: any hairline here reads as a seam
+     between the island and the native sidebar / title bar. */
+  border: 0; overflow-y: auto;
   --fi-tile: 44px;
 }
+.fi-root.fi-docked.fi-square { border-radius: 0; }
+.fi-root.fi-docked.fi-dock-border { border: 1px solid var(--fi-border); }
 .fi-root.fi-docked.fi-sm { --fi-dock-w: 54px; --fi-tile: 38px; }
 .fi-root.fi-docked.fi-lg { --fi-dock-w: 72px; --fi-tile: 52px; }
 /* Dock mode keeps the grip visible: drag it to undock & free-move. */
 .fi-root.fi-docked .fi-grip { margin-bottom: 2px; }
-.fi-root.fi-docked::after {
-  content: ''; position: absolute; right: -1px; top: 12%; height: 76%; width: 2px;
-  border-radius: 2px; background: var(--fi-brand); opacity: .35;
-}
 .fi-dock-label { font-size: 9px; color: var(--fi-fg2); text-align: center; letter-spacing: 1px; padding: 0 0 4px; }
 /* Push the whole AppFrame right by the dock width. The frame is the grid
    container (class contains _frame) inside data-slot=root. Margin + width
@@ -1009,6 +1076,10 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
         const [prefs, setPrefs] = usePrefs();
         const entries = useEntries();
         const wallpaper = useWallpaperActive();
+        const weGlass = useWeGlass();
+        // Following the sidebar recipe keeps the frost alive even though a
+        // wallpaper is active — that is the whole point of the feature.
+        const followWeGlass = !!(prefs.enabled && prefs.followWeGlass && weGlass);
         const [activeId, setActiveId] = useState(null);
         const rootRef = useRef(null);
         const tipRef = useRef(null);
@@ -1454,7 +1525,7 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
           ref: rootRef,
           className: `fi-root fi-${prefs.size}` + (docked ? ' fi-docked' : '') +
             (prefs.position === 'right' && !docked ? ' fi-right' : '') +
-            (prefs.glass && !wallpaper ? '' : ' fi-solid'),
+            (prefs.glass && (!wallpaper || followWeGlass) ? '' : ' fi-solid') + (followWeGlass ? ' fi-follow-we' : '') + (docked && prefs.dockSquare ? ' fi-square' : '') + (docked && prefs.dockBorder ? ' fi-dock-border' : ''),
           style: { ...posStyle, '--fi-cols': String(Math.min(Math.max(1, prefs.cols || 1), Math.max(1, migrated.length))) },
           'data-float-islands': 'root',
         },
@@ -1548,6 +1619,9 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
           h('input', { type: 'checkbox', className: 'fi-switch', checked: prefs.dockMode === 'docked', onChange: (e) => edit('dockMode', e.target.checked ? 'docked' : 'float'), 'aria-label': tr('dock') })),
         sw('hideMigrated', tr('hideMigrated'), tr('hideMigratedHint')),
         sw('glass', tr('glass'), tr('glassHint')),
+        sw('followWeGlass', tr('followWeGlass'), tr('followWeGlassHint')),
+        sw('dockSquare', tr('dockSquare'), tr('dockSquareHint')),
+        sw('dockBorder', tr('dockBorder'), tr('dockBorderHint')),
         sw('showLabels', tr('showLabels'), tr('showLabelsHint')),
         prefs.dockMode !== 'docked' && row(tr('position'), null,
           h('select', { className: 'fi-select', value: prefs.position, onChange: (e) => edit('position', e.target.value), 'aria-label': tr('position') },

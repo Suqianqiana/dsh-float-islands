@@ -213,3 +213,83 @@ test('a host re-render cannot un-hide a migrated entry (1.3.1-rc.6)', async (t) 
   assert.equal(btn.getAttribute('data-fi-hidden'), '1', 'the attribute survives the re-render');
   assert.equal(wrap.getAttribute('data-fi-foot-hidden'), '1', 'the wrapper stays collapsed');
 });
+
+test('the island follows the wallpaper engine liquid glass recipe (1.4.0)', async (t) => {
+  const host = await createHost(sidebarHtml());
+  const doc = host.w.document;
+  doc.body.setAttribute('data-we-wallpaper', '');
+  doc.body.setAttribute('data-we-glass-page', '');
+  doc.body.setAttribute('data-we-left-sidebar', 'on');
+  const app = await mount(host, { prefs: { _v: 16 } });
+  t.after(() => app.teardown());
+  await app.settle(140);
+  const root = doc.querySelector('[data-float-islands]');
+  assert.ok(root.className.includes('fi-follow-we'), 'the follow class is applied');
+  assert.ok(!root.className.includes('fi-solid'), 'frost survives an active wallpaper while following');
+});
+
+test('turning the follow switch off restores the opaque island (1.4.0)', async (t) => {
+  const host = await createHost(sidebarHtml());
+  const doc = host.w.document;
+  doc.body.setAttribute('data-we-wallpaper', '');
+  doc.body.setAttribute('data-we-glass-page', '');
+  doc.body.setAttribute('data-we-left-sidebar', 'on');
+  const app = await mount(host, { prefs: { _v: 16, followWeGlass: false } });
+  t.after(() => app.teardown());
+  await app.settle(140);
+  const root = doc.querySelector('[data-float-islands]');
+  assert.ok(!root.className.includes('fi-follow-we'));
+  assert.ok(root.className.includes('fi-solid'), 'without following, a wallpaper keeps today\'s solid island');
+});
+
+test('the follow class disappears when the engine turns its sidebar glass off (1.4.0)', async (t) => {
+  const host = await createHost(sidebarHtml());
+  const doc = host.w.document;
+  doc.body.setAttribute('data-we-glass-page', '');
+  doc.body.setAttribute('data-we-left-sidebar', 'on');
+  const app = await mount(host, { prefs: { _v: 16 } });
+  t.after(() => app.teardown());
+  await app.settle(140);
+  const root = doc.querySelector('[data-float-islands]');
+  assert.ok(root.className.includes('fi-follow-we'));
+  doc.body.removeAttribute('data-we-left-sidebar');
+  await app.settle(160);
+  assert.ok(!root.className.includes('fi-follow-we'), 'the engine switch is followed live');
+});
+
+test('the docked island is square by default (1.4.0)', async (t) => {
+  const host = await createHost(sidebarHtml());
+  const app = await mount(host, { prefs: { _v: 16 } });
+  t.after(() => app.teardown());
+  await app.settle(120);
+  const root = host.w.document.querySelector('[data-float-islands]');
+  assert.ok(root.className.includes('fi-docked'), 'default mode is docked');
+  assert.ok(root.className.includes('fi-square'), 'docked corners default to square');
+});
+
+test('turning dockSquare off brings the rounded dock back (1.4.0)', async (t) => {
+  const host = await createHost(sidebarHtml());
+  const app = await mount(host, { prefs: { _v: 16, dockSquare: false } });
+  t.after(() => app.teardown());
+  await app.settle(120);
+  const root = host.w.document.querySelector('[data-float-islands]');
+  assert.ok(!root.className.includes('fi-square'));
+});
+
+test('the docked island has no outline by default (1.4.0)', async (t) => {
+  const host = await createHost(sidebarHtml());
+  const app = await mount(host, { prefs: { _v: 16 } });
+  t.after(() => app.teardown());
+  await app.settle(120);
+  const root = host.w.document.querySelector('[data-float-islands]');
+  assert.ok(!root.className.includes('fi-dock-border'), 'no seam hairline unless asked for');
+});
+
+test('the docked outline switch brings the hairline back (1.4.0)', async (t) => {
+  const host = await createHost(sidebarHtml());
+  const app = await mount(host, { prefs: { _v: 16, dockBorder: true } });
+  t.after(() => app.teardown());
+  await app.settle(120);
+  const root = host.w.document.querySelector('[data-float-islands]');
+  assert.ok(root.className.includes('fi-dock-border'));
+});
