@@ -2,6 +2,29 @@
 
 All notable changes to Float Islands. The format follows Keep a Changelog and the project uses SemVer.
 
+## [1.4.0] — 2026-11-29
+
+First public release of the 1.4 line. Consolidates 1.3.1-rc.1 … 1.4.0-rc.1; no code changes since rc.1.
+
+Headline: the island now **follows the wallpaper engine's liquid glass**, the docked panel gets **square corners, an optional outline and no seam lines**, and the native sidebar **no longer keeps a dead band or flickering entries** at the bottom.
+
+### Added
+
+- Follow the wallpaper engine's left-sidebar liquid glass (full recipe, live), with its own switch.
+- Square corners when docked (default), plus an opt-in 1px outline for the docked panel.
+- The account dropdown now opens to the right of the island tile that was clicked.
+
+### Fixed
+
+- The dead band at the bottom of the native sidebar: an empty footer box and the wrappers of hidden entries kept ~120px that the workspace list needed.
+- Entries flickering back into the sidebar: hiding is keyed on attributes now, so a host re-render cannot un-hide a migrated entry.
+- The collapsed native column no longer undoes itself on the next layout pass (removed again in 1.3.1-rc.3; the fix that shipped is the footer collapse).
+
+### Removed
+
+- The `compactSidebar` experiment (shrink the native column to its content) — it was not the requested behaviour.
+- The 2px accent strip on the docked island's right edge.
+
 ## [1.4.0-rc.1] — 2026-11-29
 
 ### Added
