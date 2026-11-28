@@ -807,33 +807,61 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
         }
         document.body.classList.toggle('fi-panels-collapsed', panelsCollapsed);
 
-        // Bottom strip (the "B" band): `_footArea` keeps its own height even
-        // when everything inside it is hidden — the three footer buttons are
-        // migrated and the account row is gone, but the box still measures
-        // ~77px (50 + 27), so a dead band stays under the workspace list while
-        // the list itself is scrollable and starved of that space. Collapse the
-        // box ONLY when nothing visible is left inside: a cost-meter card or
-        // any other footer content keeps it alive. Geometry-based, so a hidden
-        // button (offsetHeight 0) never counts as content.
+        // Bottom strip (the "B" band). Hiding the migrated buttons is not
+        // enough: the footer's entries are wrapped in host/plugin-owned boxes
+        // (`div.dshRemoteSidebarEntry`, `_triggerRow`, ...) that are not
+        // buttons, so the wrapper keeps its own 40px of padding and leaves an
+        // invisible block under the cost card. Collapse every footer entry box
+        // that has no visible content left, then the footer itself when nothing
+        // in it survives. Purely geometry-based: a hidden button reports a zero
+        // box, so it never counts as content.
         const footArea = document.querySelector('[data-slot="sidebar"] [class*="_footArea"]');
         if (footArea) {
           const gate = !!(prefs.enabled && prefs.hideMigrated);
-          // Reveal before measuring. A display:none subtree reports a zero box
-          // for every descendant, so measuring while hidden can never notice a
-          // cost card (or an un-migrated entry) that came back — which is
-          // exactly what kept the footer buried after the first collapse.
-          if (footArea.style.getPropertyValue('display') === 'none') {
-            footArea.style.removeProperty('display');
+          // Reveal first. A display:none subtree reports a zero box for every
+          // descendant, so measuring while hidden can never notice a cost card
+          // or an un-migrated entry that came back — that is what kept the
+          // footer buried the first time round.
+          if (footArea.style.getPropertyValue('display') === 'none') footArea.style.removeProperty('display');
+          for (const el of document.querySelectorAll('[data-fi-foot-hidden]')) {
+            el.style.removeProperty('display');
+            el.style.removeProperty('margin');
+            el.removeAttribute('data-fi-foot-hidden');
           }
-          const visible = gate && [...footArea.querySelectorAll('*')].some((el) => {
+          const visibleLeaf = (el) => {
             if (el.offsetHeight < 1 || el.offsetWidth < 1) return false;
-            if (el.children.length > 0) return false; // containers do not count
+            if (el.children.length > 0) return false;
             const cs = getComputedStyle(el);
             if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false;
             const tag = el.tagName.toLowerCase();
             return tag === 'svg' || tag === 'img' || (el.textContent || '').trim().length > 0;
-          });
-          if (gate && !visible) footArea.style.setProperty('display', 'none', 'important');
+          };
+          const hasContent = (box) => (box.children.length === 0
+            ? visibleLeaf(box)
+            : [...box.querySelectorAll('*')].some(visibleLeaf));
+          // `display:contents` wrappers are transparent for layout, so their
+          // children are the real entries of the box above them.
+          const entriesOf = (box) => {
+            const out = [];
+            for (const child of [...box.children]) {
+              if (child.hasAttribute('data-float-islands')) continue;
+              if (getComputedStyle(child).display === 'contents') out.push(...entriesOf(child));
+              else out.push(child);
+            }
+            return out;
+          };
+          const hideBox = (el) => {
+            el.style.setProperty('display', 'none', 'important');
+            el.style.setProperty('margin', '0', 'important');
+            el.setAttribute('data-fi-foot-hidden', '1');
+          };
+          if (gate) {
+            for (const group of entriesOf(footArea)) {
+              for (const entry of entriesOf(group)) if (!hasContent(entry)) hideBox(entry);
+              if (!hasContent(group)) hideBox(group);
+            }
+            if (!hasContent(footArea)) hideBox(footArea);
+          }
         }
         // Compact mode: hideMigrated on -> squeeze leftover native paddings.
         document.body.classList.toggle(
@@ -872,6 +900,11 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
         }
         for (const sel of STYLE_CONTAINERS) {
           for (const box of document.querySelectorAll(sel)) box.style.removeProperty('display');
+        }
+        for (const el of document.querySelectorAll('[data-fi-foot-hidden]')) {
+          el.style.removeProperty('display');
+          el.style.removeProperty('margin');
+          el.removeAttribute('data-fi-foot-hidden');
         }
         document.body.classList.remove('fi-panels-collapsed');
         document.body.classList.remove('fi-native-compact');
@@ -1566,13 +1599,3 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
     };
   },
 });
-
-
-
-
-
-
-
-
-
-

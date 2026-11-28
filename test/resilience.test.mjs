@@ -162,3 +162,26 @@ test('a footer that gets content again is shown again (1.3.1-rc.4)', async (t) =
   await app.settle(260);
   assert.equal(foot.style.display, 'none', 'and collapse again when it is gone');
 });
+
+test('a hidden entry leaves no hole when its wrapper is not a button (1.3.1-rc.5)', async (t) => {
+  // The host/plugin footer entries are wrapped in divs (dshRemoteSidebarEntry,
+  // _triggerRow, ...). Hiding the inner button leaves the wrapper's own padding
+  // behind as an invisible block, which was the remaining bottom blank.
+  const html = sidebarHtml().replace(
+    '<div class="cm-footer-stack">今日 0</div>',
+    '<div class="remoteWrap"><button aria-label="Remote">R</button></div><div class="cm-footer-stack">今日 0</div>'
+  );
+  const host = await createHost(html);
+  const doc = host.w.document;
+  const wrap = doc.querySelector('.remoteWrap');
+  const foot = doc.querySelector('[class*="_footArea"]');
+  const card = doc.querySelector('.cm-footer-stack');
+  Object.defineProperty(card, 'offsetWidth', { value: 240, configurable: true });
+  Object.defineProperty(card, 'offsetHeight', { value: 48, configurable: true });
+  const app = await mount(host, { prefs: { _v: 16, hideMigrated: true, migrated: ['Remote'] } });
+  t.after(() => app.teardown());
+  await app.settle(260);
+  assert.equal(wrap.getAttribute('data-fi-foot-hidden'), '1', 'the wrapper itself is collapsed');
+  assert.equal(wrap.style.display, 'none');
+  assert.notEqual(foot.style.display, 'none', 'the cost card keeps the footer alive');
+});

@@ -2,6 +2,18 @@
 
 All notable changes to Float Islands. The format follows Keep a Changelog and the project uses SemVer.
 
+## [1.3.1-rc.5] — 2026-11-28
+
+### Fixed
+
+- **The last piece of the bottom blank: hidden footer entries left their wrappers behind.** Hiding a migrated button is not enough when the entry is wrapped in a host/plugin-owned box — `div.dshRemoteSidebarEntry` (Remote), `_triggerRow`, plugin footer entries — because the wrapper is not a button and keeps its own padding: a ~40px invisible block sat between the cost card and the account row. Every footer entry box with no visible content left is now collapsed (and its margin zeroed), so the footer shrinks to what is actually shown and the workspace list gets the freed height.
+- The collapse is reversible: hidden boxes are tagged `data-fi-foot-hidden`, the tag is cleared at the start of every pass (so content that comes back is measured, not invisible), and `restoreNativeButtons()` clears the styles when the island is disabled.
+
+### Notes
+
+- Live (`_footArea` children, 886px viewport): cost card 97px + 知识中心 34px + 会话与工作区 34px + account row 44px, with the hidden Remote wrapper no longer contributing 42px. Before this fix the same state carried an empty 42px block plus the footer's own 50px shell.
+- 24 tests pass, one new: a hidden entry whose wrapper is not a button leaves no hole.
+
 ## [1.3.1-rc.4] — 2026-11-28
 
 ### Fixed
