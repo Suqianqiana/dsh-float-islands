@@ -421,10 +421,10 @@ body[data-ds-dark-theme][data-we-glass-page][data-we-left-sidebar] .fi-root.fi-f
   --fi-dock-w: 62px;
   display: flex; flex-direction: column; align-items: center;
   left: 0 !important; right: auto !important;
-  top: var(--fi-dock-top) !important;
+  top: var(--fi-dock-top, 0px) !important;
   transform: none !important;
-  height: calc(100vh - var(--fi-dock-top)) !important;
-  max-height: calc(100vh - var(--fi-dock-top)) !important;
+  height: calc(100vh - var(--fi-dock-top, 0px)) !important;
+  max-height: calc(100vh - var(--fi-dock-top, 0px)) !important;
   width: var(--fi-dock-w); box-sizing: border-box;
   border-radius: 0 18px 18px 0; padding: 14px 7px;
   justify-content: flex-start; gap: 10px;
@@ -1154,8 +1154,12 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
           const measureTop = () => {
             const frame = document.querySelector('[data-slot="root"] > div[class*="_frame"]') ||
               document.querySelector('[class*="_frame"]');
-            const topPx = frame ? Math.round(frame.getBoundingClientRect().top) : 36;
-            document.documentElement.style.setProperty('--fi-dock-top', (topPx > 0 ? topPx : 36) + 'px');
+            // A shell without a title bar (the browser build, or the desktop
+            // window in fullscreen) reports top 0 — reserving 36px there left a
+            // strip of wallpaper above the dock. Only fall back to 36 when the
+            // frame cannot be found at all.
+            const topPx = frame ? Math.max(0, Math.round(frame.getBoundingClientRect().top)) : 36;
+            document.documentElement.style.setProperty('--fi-dock-top', topPx + 'px');
           };
           measureTop();
           const t = setTimeout(measureTop, 800);

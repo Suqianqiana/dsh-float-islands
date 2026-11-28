@@ -293,3 +293,13 @@ test('the docked outline switch brings the hairline back (1.4.0)', async (t) => 
   const root = host.w.document.querySelector('[data-float-islands]');
   assert.ok(root.className.includes('fi-dock-border'));
 });
+
+test('a shell without a title bar does not reserve one (1.4.0)', async (t) => {
+  const host = await createHost(sidebarHtml());
+  const app = await mount(host, { prefs: { _v: 16 } });
+  t.after(() => app.teardown());
+  await app.settle(200);
+  const root = host.w.document.documentElement;
+  // jsdom reports a frame at top 0, exactly like the browser build does.
+  assert.equal(root.style.getPropertyValue('--fi-dock-top'), '0px', 'no invented title bar');
+});

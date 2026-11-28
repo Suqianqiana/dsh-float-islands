@@ -24,6 +24,7 @@ Headline: the island now **follows the wallpaper engine's liquid glass**, the do
 
 - The `compactSidebar` experiment (shrink the native column to its content) — it was not the requested behaviour.
 - The 2px accent strip on the docked island's right edge.
+- Docked mode inventing a 36px title bar on shells that have none (the browser build, or the desktop window in fullscreen): the dock-top measurement treated a legitimate `0` as "missing" and fell back to 36px, leaving a strip of wallpaper above the rail.
 
 ## [1.4.0-rc.1] — 2026-11-29
 
