@@ -2,9 +2,16 @@
 
 把 DeepSeek Harness 左栏（sidebar）的全部入口收进一个可拖拽的玻璃浮岛。入口不丢、事件不搬、壁纸不被盖住。
 
-![真实界面：吸附模式下的浮岛与壁纸引擎液态玻璃](docs/preview-real.jpg)
+<p align="center">
+  <img src="docs/preview-docked.jpg" width="49%" alt="吸附模式：入口收进左侧竖栏，原生入口已收起">
+  <img src="docs/preview-float.jpg" width="49%" alt="浮岛模式：单列浮在壁纸之上">
+</p>
+<p align="center">
+  <img src="docs/preview-float-2col.jpg" width="49%" alt="浮岛模式：两列">
+  <img src="docs/preview-float-row.jpg" width="49%" alt="浮岛模式：全部摊成一行">
+</p>
 
-<p align="center"><sub>真实 DSH 界面（浏览器端，空会话）· 浮岛吸附在左栏外侧，玻璃跟随壁纸引擎的液态玻璃配方</sub></p>
+<p align="center"><sub>真实 DSH 界面（浏览器端 · 空会话 · 原生入口已收起 · 玻璃跟随壁纸引擎的液态玻璃）<br>左上 吸附竖栏 · 右上 单列浮岛 · 左下 两列 · 右下 全部一行</sub></p>
 
 - 适用：DSH 0.2.2-rc.5 及以后的 web 界面（桌面端与浏览器端同一套）
 - 许可：MIT · 网络：**不发起任何网络请求，不采集任何数据**

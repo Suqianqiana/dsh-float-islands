@@ -2,13 +2,16 @@
 
 Collect every left-sidebar entry of DeepSeek Harness into one draggable glass island. No entry is lost, no host event is moved, no wallpaper is covered.
 
-![Docked mode: entries collected into a rail](docs/preview-en.png)
+<p align="center">
+  <img src="docs/preview-docked.jpg" width="49%" alt="Docked mode: entries collected into a rail">
+  <img src="docs/preview-float.jpg" width="49%" alt="Floating mode: one column over the wallpaper">
+</p>
+<p align="center">
+  <img src="docs/preview-float-2col.jpg" width="49%" alt="Floating mode: two columns">
+  <img src="docs/preview-float-row.jpg" width="49%" alt="Floating mode: everything in one row">
+</p>
 
-<p align="center"><sub>Docked mode · native entries collapsed, the rail sits left of the sidebar</sub></p>
-
-![Floating mode](docs/preview-float.png)
-
-<p align="center"><sub>Floating mode · drag it anywhere, the glass shows the background through</sub></p>
+<p align="center"><sub>Real DSH web client (empty session, native entries collapsed, glass following the wallpaper engine)<br>top-left docked rail · top-right one column · bottom-left two columns · bottom-right one row</sub></p>
 
 - Targets: DSH 0.2.2-rc.5 and later, web client (desktop app and browser share the same UI)
 - License: MIT
