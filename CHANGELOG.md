@@ -2,6 +2,22 @@
 
 All notable changes to Float Islands. The format follows Keep a Changelog and the project uses SemVer.
 
+## [1.3.1-rc.4] — 2026-11-28
+
+### Fixed
+
+- **The dead band at the bottom of the native sidebar** (`_footArea`, ~77px: a 50px action box plus a 27px settings box) survived with every element inside hidden, while the workspace list — scrollable and 1348px tall — was starved of exactly that space. The box is now collapsed only when nothing visible is left inside it, so the list runs to the bottom edge and the column keeps its full height.
+- **The footer stayed buried once collapsed.** A `display:none` subtree reports a zero box for every descendant, so measuring while hidden could never notice a cost-meter card or an un-migrated entry that came back. The pass now reveals the box before measuring, so content and collapse coexist: content in → footer shown, content gone → collapsed again. `prefs`, injected cards and settings saves all route through the same pass, so re-enabling the cost meter or un-migrating an entry restores the footer on the next frame.
+
+### Removed
+
+- The `compactSidebar` experiment (shrink the native column to its content) and its settings switch. It never matched the requested behaviour, and the real fix is the footer collapse above. No preference field, dictionary keys or dead CSS left behind.
+
+### Notes
+
+- Live: `_footArea` 77px hidden → scroll region grows from 562px to 639px, the workspace list renders to the window edge, column still spans 36 → 886px.
+- 23 tests pass, including four footer cases: collapse when empty, keep when a cost card is present, come back when content returns, collapse again when it goes.
+
 ## [1.3.1-rc.3] — 2026-11-28
 
 ### Fixed
@@ -12,6 +28,11 @@ All notable changes to Float Islands. The format follows Keep a Changelog and th
 
 - Live re-measure after the fix (short list, 1494×886): scroll region 562px → 66px, column 850px → 354px, footer y 706 → 210. Then a resize, a sidebar mutation and another resize: height stayed 66px / column stayed 354px across all three passes.
 - Regression assertion added to the short-list test (two extra resize passes must not undo the fit); 22 tests pass.
+
+### Changed
+
+- `compactSidebar` now ships **off**: shrinking the native column is not the outcome the user asked for (the column must keep reaching the bottom), so the switch stays only as a comparison aid. Default behaviour is the untouched host layout.
+- The settings page tests wait for the settings tree to commit instead of a fixed 80ms, which made one schema-migration test flaky under a loaded runner.
 
 ## [1.3.1-rc.2] — 2026-11-28
 

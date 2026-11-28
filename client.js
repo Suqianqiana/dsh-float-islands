@@ -61,8 +61,6 @@ window.__ModuleLoader__.load({
         dockHint: '开启后浮岛固定为左栏左边的独立入口栏（不可拖动）',
         hideMigrated: '隐藏已迁移的原生入口',
         hideMigratedHint: '选中的入口进浮岛后从原生侧栏隐藏；未选中的保留',
-        compactSidebar: '侧栏紧凑',
-        compactSidebarHint: '收纳后把原生侧栏收缩到内容高度，消除列表和费用卡片之间的空白',
         glass: '毛玻璃效果',
         glassHint: '壁纸引擎启用时自动使用更轻的玻璃层',
         showLabels: '显示入口名称',
@@ -110,8 +108,6 @@ window.__ModuleLoader__.load({
         dockHint: 'Pins the island as a fixed rail left of the sidebar (not draggable)',
         hideMigrated: 'Hide migrated native entries',
         hideMigratedHint: 'Migrated entries disappear from the native sidebar; unticked ones stay',
-        compactSidebar: 'Compact sidebar',
-        compactSidebarHint: 'Shrinks the native column to its content so the gap between the list and the cost cards disappears',
         glass: 'Frosted glass',
         glassHint: 'Uses the lighter glass layer while a wallpaper engine is active',
         showLabels: 'Show entry names',
@@ -172,9 +168,6 @@ window.__ModuleLoader__.load({
       // native sidebar. Hiding the host's own navigation is opt-in (settings
       // page or the first-run row), never a surprise on first launch.
       hideMigrated: false,
-      // Shrink the native column to its content once the entries moved into the
-      // island, so the vacated space does not stay as a dead block.
-      compactSidebar: true,
       glass: true,
       position: 'left',      // float side: left | right
       offset: 268,
@@ -770,72 +763,6 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
       '[data-slot="sidebar"] [class*="_settingsArea"]',
       '[data-slot="sidebar"] [class*="_footArea"]',
     ];
-    // ---------- native sidebar fit (1.3.1) ----------
-    // Once the entries live in the island the native scroll region has nothing
-    // left to show, but the shell grid still stretches the column to the full
-    // frame height, so the vacated space survives as a dead block between the
-    // workspace list and the cost/account footer (the long-standing "bottom
-    // gap"). CSS alone cannot reclaim it: the scroll chain is `flex:1 1 0%`
-    // all the way down, so every auto-height override resolves the intrinsic
-    // height to 0 and squashes the workspace list — six variants measured on
-    // the live shell, all of them clientHeight 0. The way through is to hand
-    // the scroll region an explicit height equal to its real content and let
-    // the column size itself. The viewport cap keeps the long-list case
-    // byte-identical to the native layout.
-    const FIT_COL = '[class*="_sidebarCol"]';
-    const FIT_SCROLL = '[class*="_scrollRegion"]';
-    const FIT_AREA = '[class*="_regionArea"]';
-    let fitTargets = null;
-    function clearSidebarFit() {
-      if (!fitTargets) return;
-      const { col, sr } = fitTargets;
-      fitTargets = null;
-      try {
-        sr.style.removeProperty('height');
-        sr.style.removeProperty('flex');
-        col.style.removeProperty('height');
-        col.style.removeProperty('align-self');
-      } catch (e) {}
-    }
-    function sidebarFitEnabled(prefs) {
-      return !!(prefs.enabled && prefs.hideMigrated && prefs.compactSidebar);
-    }
-    function applySidebarFit(enabled) {
-      const col = enabled ? document.querySelector(FIT_COL) : null;
-      const sr = col && col.querySelector(FIT_SCROLL);
-      const ra = col && col.querySelector(FIT_AREA);
-      if (!sr || !ra) { clearSidebarFit(); return; }
-      try {
-        const colRect = col.getBoundingClientRect();
-        const srRect = sr.getBoundingClientRect();
-        if (srRect.height < 1 || colRect.height < 1) return;
-        // The scroll area keeps a small leading offset before the workspace
-        // list; leaving it out clips the last row by those pixels.
-        const offset = Math.max(0, Math.min(40, Math.round(ra.getBoundingClientRect().top - srRect.top)));
-        const content = ra.scrollHeight + offset;
-        // Everything that is not the scroll region: logo row, new session,
-        // cost cards, account row and the column padding.
-        const chrome = Math.max(0, colRect.height - srRect.height);
-        const cap = window.innerHeight - Math.max(0, colRect.top) - chrome;
-        if (cap <= 60) return;
-        const target = Math.round(Math.min(content, cap));
-        // A list that fills (or overflows) the available height needs no help:
-        // the native flex layout already spends every pixel. Compare against
-        // the AVAILABLE height, never against the current height — once the fit
-        // is applied the two are equal, and the previous version read that as
-        // "nothing to reclaim", undid itself on the very next pass, and made
-        // the switch look dead on the live shell.
-        if (target >= cap - 1) { clearSidebarFit(); return; }
-        // Already at the right height: keep it.
-        if (fitTargets && fitTargets.col === col && Math.abs(target - srRect.height) <= 1) return;
-        sr.style.setProperty('height', target + 'px', 'important');
-        sr.style.setProperty('flex', '0 0 auto', 'important');
-        col.style.setProperty('height', 'fit-content', 'important');
-        col.style.setProperty('align-self', 'start', 'important');
-        fitTargets = { col, sr };
-      } catch (err) { console.warn(PKG, 'sidebar fit failed', err); }
-    }
-
     function applyNativeVisibility(prefs, entries) {
       try {
         // One pass to build the lookup: the previous version called
@@ -879,12 +806,40 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
           }
         }
         document.body.classList.toggle('fi-panels-collapsed', panelsCollapsed);
+
+        // Bottom strip (the "B" band): `_footArea` keeps its own height even
+        // when everything inside it is hidden — the three footer buttons are
+        // migrated and the account row is gone, but the box still measures
+        // ~77px (50 + 27), so a dead band stays under the workspace list while
+        // the list itself is scrollable and starved of that space. Collapse the
+        // box ONLY when nothing visible is left inside: a cost-meter card or
+        // any other footer content keeps it alive. Geometry-based, so a hidden
+        // button (offsetHeight 0) never counts as content.
+        const footArea = document.querySelector('[data-slot="sidebar"] [class*="_footArea"]');
+        if (footArea) {
+          const gate = !!(prefs.enabled && prefs.hideMigrated);
+          // Reveal before measuring. A display:none subtree reports a zero box
+          // for every descendant, so measuring while hidden can never notice a
+          // cost card (or an un-migrated entry) that came back — which is
+          // exactly what kept the footer buried after the first collapse.
+          if (footArea.style.getPropertyValue('display') === 'none') {
+            footArea.style.removeProperty('display');
+          }
+          const visible = gate && [...footArea.querySelectorAll('*')].some((el) => {
+            if (el.offsetHeight < 1 || el.offsetWidth < 1) return false;
+            if (el.children.length > 0) return false; // containers do not count
+            const cs = getComputedStyle(el);
+            if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false;
+            const tag = el.tagName.toLowerCase();
+            return tag === 'svg' || tag === 'img' || (el.textContent || '').trim().length > 0;
+          });
+          if (gate && !visible) footArea.style.setProperty('display', 'none', 'important');
+        }
         // Compact mode: hideMigrated on -> squeeze leftover native paddings.
         document.body.classList.toggle(
           'fi-native-compact',
           !!(prefs.enabled && prefs.hideMigrated)
         );
-        applySidebarFit(sidebarFitEnabled(prefs));
       } catch (err) { console.warn(PKG, 'visibility failed', err); }
     }
     // Coalesce visibility passes to one per frame. The sidebar observer fires
@@ -920,7 +875,6 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
         }
         document.body.classList.remove('fi-panels-collapsed');
         document.body.classList.remove('fi-native-compact');
-        clearSidebarFit();
       } catch (e) {}
     }
 
@@ -1063,7 +1017,7 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
           const sb = document.querySelector('[data-slot="sidebar"]');
           if (sb) mo.observe(sb, { childList: true, subtree: true });
           return () => { clearTimeout(t); mo.disconnect(); };
-        }, [prefs.enabled, prefs.hideMigrated, prefs.compactSidebar, Array.isArray(prefs.migrated) ? prefs.migrated.join('|') : 'default', entries.length]);
+        }, [prefs.enabled, prefs.hideMigrated, Array.isArray(prefs.migrated) ? prefs.migrated.join('|') : 'default', entries.length]);
 
         // Reflect dock mode onto <body> so CSS can shift the native sidebar.
         useEffect(() => {
@@ -1543,7 +1497,6 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
         row(tr('dock'), tr('dockHint'),
           h('input', { type: 'checkbox', className: 'fi-switch', checked: prefs.dockMode === 'docked', onChange: (e) => edit('dockMode', e.target.checked ? 'docked' : 'float'), 'aria-label': tr('dock') })),
         sw('hideMigrated', tr('hideMigrated'), tr('hideMigratedHint')),
-        sw('compactSidebar', tr('compactSidebar'), tr('compactSidebarHint')),
         sw('glass', tr('glass'), tr('glassHint')),
         sw('showLabels', tr('showLabels'), tr('showLabelsHint')),
         prefs.dockMode !== 'docked' && row(tr('position'), null,
@@ -1591,12 +1544,6 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
           styleEl.textContent = CSS;
           document.head.appendChild(styleEl);
           ctx.effect(() => () => { styleEl.remove(); restoreNativeButtons(); }, PKG + ': styles');
-
-          // The fit is measured from live geometry, so a viewport change needs
-          // a re-measure; the sidebar observer does not fire on resize.
-          const onViewportResize = () => { try { applySidebarFit(sidebarFitEnabled(loadPrefs())); } catch (e) {} };
-          window.addEventListener('resize', onViewportResize);
-          ctx.effect(() => () => window.removeEventListener('resize', onViewportResize), PKG + ': sidebar fit');
           const stopScanner = startScanner(ctx);
           ctx.effect(() => stopScanner, PKG + ': scanner');
 
@@ -1619,6 +1566,9 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
     };
   },
 });
+
+
+
 
 
 

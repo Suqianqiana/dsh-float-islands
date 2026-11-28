@@ -101,58 +101,64 @@ test('a host without a layout service does not throw on click', async (t) => {
   assert.ok(app.tiles().includes('插件'), 'the tile stays reachable');
 });
 
-/** Geometry of the real shell: 886px viewport, 850px column starting at y=36. */
-function stubSidebarGeometry(host, options = {}) {
+test('an empty native footer collapses so the list reaches the bottom (1.3.1-rc.4)', async (t) => {
+  const html = sidebarHtml().replace('<div class="cm-footer-stack">今日 0</div>', '');
+  const host = await createHost(html);
   const doc = host.w.document;
-  const col = doc.querySelector('[class*="_sidebarCol"]');
-  const sr = col.querySelector('[class*="_scrollRegion"]');
-  const ra = col.querySelector('[class*="_regionArea"]');
-  Object.defineProperty(host.w, 'innerHeight', { value: 886, configurable: true });
-  col.getBoundingClientRect = () => ({ x: 62, y: 36, top: 36, bottom: 886, width: 280, height: 850, left: 62, right: 342 });
-  sr.getBoundingClientRect = () => ({ x: 70, y: 144, top: 144, bottom: 706, width: 264, height: 562, left: 70, right: 334 });
-  ra.getBoundingClientRect = () => ({ x: 70, y: 154, top: 154, width: 264, height: 56, left: 70, right: 334, bottom: 210 });
-  Object.defineProperty(ra, 'scrollHeight', { value: options.content ?? 56, configurable: true });
-  return { col, sr, ra };
-}
-
-test('the native column shrinks to its content once entries moved out (1.3.1-rc.2)', async (t) => {
-  const host = await createHost(sidebarHtml());
-  const { col, sr } = stubSidebarGeometry(host);
+  const foot = doc.querySelector('[class*="_footArea"]');
   const app = await mount(host, { prefs: { _v: 16, hideMigrated: true } });
   t.after(() => app.teardown());
-  await app.settle(220);
-  assert.equal(sr.style.height, '66px', 'scroll region is capped at content + the 10px leading offset');
-  assert.equal(sr.style.flex, '0 0 auto', 'the region stops growing');
-  assert.equal(col.style.height, 'fit-content', 'the column sizes itself');
-  assert.equal(col.style.alignSelf, 'start', 'and stops stretching in the shell grid');
-
-  // Regression (1.3.1-rc.3): the first version compared the target against the
-  // CURRENT height, so every later pass read the applied fit as "nothing to
-  // reclaim" and undid it — the switch looked dead on the live shell.
-  host.w.dispatchEvent(new host.w.Event('resize'));
-  await app.settle(60);
-  assert.equal(sr.style.height, '66px', 'a second pass keeps the fit instead of undoing it');
-  host.w.dispatchEvent(new host.w.Event('resize'));
-  await app.settle(60);
-  assert.equal(sr.style.height, '66px', 'and it stays put over repeated passes');
+  await app.settle(240);
+  assert.equal(foot.style.display, 'none', 'a footer with only hidden entries is collapsed away');
 });
 
-test('a list that already fills the column keeps the native layout (1.3.1-rc.2)', async (t) => {
+test('a footer that still holds a cost card stays visible (1.3.1-rc.4)', async (t) => {
   const host = await createHost(sidebarHtml());
-  const { col, sr } = stubSidebarGeometry(host, { content: 900 });
+  const doc = host.w.document;
+  const foot = doc.querySelector('[class*="_footArea"]');
+  const card = doc.querySelector('.cm-footer-stack');
+  // jsdom has no layout: give the card a real box so the visibility probe sees it.
+  Object.defineProperty(card, 'offsetWidth', { value: 240, configurable: true });
+  Object.defineProperty(card, 'offsetHeight', { value: 48, configurable: true });
   const app = await mount(host, { prefs: { _v: 16, hideMigrated: true } });
   t.after(() => app.teardown());
-  await app.settle(220);
-  assert.equal(sr.style.height, '', 'no inline height when the content overflows anyway');
-  assert.equal(col.style.height, '', 'the column keeps its native stretch');
+  await app.settle(240);
+  assert.notEqual(foot.style.display, 'none', 'the foot area must survive while it still shows something');
 });
 
-test('turning compactSidebar off restores the native column (1.3.1-rc.2)', async (t) => {
-  const host = await createHost(sidebarHtml());
-  const { col, sr } = stubSidebarGeometry(host);
-  const app = await mount(host, { prefs: { _v: 16, hideMigrated: true, compactSidebar: false } });
+test('the collapsed footer comes back when the island is disabled (1.3.1-rc.4)', async (t) => {
+  const html = sidebarHtml().replace('<div class="cm-footer-stack">今日 0</div>', '');
+  const host = await createHost(html);
+  const doc = host.w.document;
+  const foot = doc.querySelector('[class*="_footArea"]');
+  const app = await mount(host, { prefs: { _v: 16, hideMigrated: true, enabled: false } });
   t.after(() => app.teardown());
-  await app.settle(220);
-  assert.equal(sr.style.height, '', 'off means untouched');
-  assert.equal(col.style.height, '');
+  await app.settle(240);
+  assert.notEqual(foot.style.display, 'none', 'a disabled island must leave the native footer alone');
+});
+
+test('a footer that gets content again is shown again (1.3.1-rc.4)', async (t) => {
+  const html = sidebarHtml().replace('<div class="cm-footer-stack">今日 0</div>', '');
+  const host = await createHost(html);
+  const doc = host.w.document;
+  const foot = doc.querySelector('[class*="_footArea"]');
+  const app = await mount(host, { prefs: { _v: 16, hideMigrated: true } });
+  t.after(() => app.teardown());
+  await app.settle(240);
+  assert.equal(foot.style.display, 'none', 'empty footer starts collapsed');
+
+  // The cost meter (or any footer plugin) injects its card again.
+  const card = doc.createElement('div');
+  card.className = 'cm-footer-stack';
+  card.textContent = '今日 ¥0';
+  Object.defineProperty(card, 'offsetWidth', { value: 240, configurable: true });
+  Object.defineProperty(card, 'offsetHeight', { value: 40, configurable: true });
+  foot.appendChild(card);
+  await app.settle(260);
+  assert.notEqual(foot.style.display, 'none', 'the footer must come back with its content');
+
+  // And it collapses again once the content disappears.
+  card.remove();
+  await app.settle(260);
+  assert.equal(foot.style.display, 'none', 'and collapse again when it is gone');
 });

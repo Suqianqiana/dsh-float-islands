@@ -124,7 +124,10 @@ export async function mount(host, options = {}) {
     host.w.document.body.appendChild(settingsHost);
     settingsRoot = host.createRoot(settingsHost);
     settingsRoot.render(host.React.createElement(settings.component));
-    await tick(80);
+    // React commits on its own schedule; under a loaded test runner 80ms was
+    // not always enough and the row queries came back null. Wait for content.
+    for (let i = 0; i < 60 && settingsHost.childElementCount === 0; i++) await tick(20);
+    await tick(60);
   }
 
   const doc = host.w.document;
