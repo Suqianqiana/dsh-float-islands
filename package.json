@@ -54,7 +54,7 @@
     "README.md",
     "README.en.md",
     "LICENSE",
-    "docs/*.png"
+    "docs/*"
   ],
   "dsh": {
     "manifestVersion": 1,
