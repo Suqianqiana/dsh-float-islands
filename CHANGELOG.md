@@ -2,6 +2,18 @@
 
 All notable changes to Float Islands. The format follows Keep a Changelog and the project uses SemVer.
 
+## [1.4.1] — 2026-11-29
+
+### Fixed
+
+- **A dead column strip on the right of the island after resizing the columns.** Regression, and the mechanism is worth writing down: the resize gesture writes `--fi-cols` straight into the DOM and only persists `cols` into prefs. On the following render React diffs its style props — and the clamped value often equals the value it already rendered (e.g. 9 before, 9 after clamping 10), so React skips the write and the DOM keeps the dragged, larger number. The island then stays one column wider than its tiles.
+- The island now re-asserts the clamped column count after every render, so a stale value written by a gesture (or left over from when more entries were migrated) can never survive.
+- Dragging stays unlimited during the gesture — that is what makes it smooth — and the settled value (never more than the tiles on screen) is written back on release.
+
+### Notes
+
+- 34 tests pass; the new one writes an oversized `--fi-cols` into the DOM, forces a re-render and asserts the settled value comes back.
+
 ## [1.4.0] — 2026-11-29
 
 First public release of the 1.4 line. Consolidates 1.3.1-rc.1 … 1.4.0-rc.1; no code changes since rc.1.

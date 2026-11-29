@@ -303,3 +303,23 @@ test('a shell without a title bar does not reserve one (1.4.0)', async (t) => {
   // jsdom reports a frame at top 0, exactly like the browser build does.
   assert.equal(root.style.getPropertyValue('--fi-dock-top'), '0px', 'no invented title bar');
 });
+
+test('a stale column count can never leave a dead column (1.4.1)', async (t) => {
+  const host = await createHost(sidebarHtml());
+  const app = await mount(host, { prefs: { _v: 16, cols: 99 } });
+  t.after(() => app.teardown());
+  await app.settle(160);
+  const doc = host.w.document;
+  const root = doc.querySelector('[data-float-islands]');
+  const tiles = root.querySelectorAll('.fi-tile').length;
+  assert.ok(tiles > 0);
+  assert.equal(root.style.getPropertyValue('--fi-cols'), String(tiles), 'the grid matches the tiles that render');
+
+  // The resize gesture writes the dragged value straight into the DOM. React
+  // skips style props whose value did not change, so the re-render alone would
+  // leave the island wider than its tiles — the re-assert must fix it.
+  root.style.setProperty('--fi-cols', String(tiles + 5));
+  app.settingsHost.querySelector('input[aria-label="显示入口名称"]').click();
+  await app.settle(160);
+  assert.equal(root.style.getPropertyValue('--fi-cols'), String(tiles), 'a re-render puts the settled value back');
+});

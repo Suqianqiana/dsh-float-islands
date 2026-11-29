@@ -1492,7 +1492,12 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
             handle.classList.remove('fi-resizing');
             hint.remove();
             setTimeout(() => { tipSuppressed.current = false; }, 220);
-            if (nextCols !== startCols) setPrefs({ cols: nextCols });
+            // The drag may overshoot the tile count (that is what keeps it
+            // smooth); the stored value settles on what the island can show, so
+            // the next render never keeps a dead column on the right.
+            const tileCount = Math.max(1, root.querySelectorAll('.fi-tile').length);
+            const settled = Math.min(nextCols, tileCount);
+            if (settled !== startCols || nextCols !== startCols) setPrefs({ cols: settled });
           };
           for (const t of ['pointermove', 'mousemove']) document.addEventListener(t, move);
           for (const t of ['pointerup', 'mouseup', 'pointercancel']) document.addEventListener(t, up);
@@ -1521,6 +1526,20 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
         };
 
         const docked = prefs.dockMode === 'docked';
+        // React only writes style props whose value changed between renders. A
+        // column count written straight into the DOM by the resize gesture (or
+        // left over from when fewer entries were migrated) therefore survived,
+        // and the island kept a dead column on the right. Re-assert the clamped
+        // value after every render so the grid always matches the tiles.
+        useEffect(() => {
+          const root = rootRef.current;
+          if (!root) return;
+          const clamped = Math.min(Math.max(1, prefs.cols || 1), Math.max(1, migrated.length));
+          if (root.style.getPropertyValue('--fi-cols') !== String(clamped)) {
+            root.style.setProperty('--fi-cols', String(clamped));
+          }
+        });
+
         const posStyle = docked ? {}
           : (prefs.pos ? { left: `${prefs.pos.x}px`, top: `${prefs.pos.y}px`, transform: 'none' }
             : (prefs.position === 'left' ? { left: `${prefs.offset}px` } : { right: `${prefs.offset}px` }));
