@@ -943,6 +943,21 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
               for (const entry of entriesOf(group)) if (!hasContent(entry)) hideBox(entry);
               if (!hasContent(group)) hideBox(group);
             }
+            // Deep sweep: the anonymous wrapper around footer entries changed
+            // from `display:contents` to `display:flex` (seen in cost-meter
+            // 1.9.97), so entriesOf() can no longer reach the entry shells
+            // inside it. Walk every descendant, deepest first, and collapse any
+            // shell that used to hold one of the entries we hid but now shows
+            // nothing. Restricting this to shells that CONTAIN a hidden entry
+            // keeps the cost card's decorative (textless) nodes untouched.
+            const all = [...footArea.querySelectorAll('*')];
+            for (let i = all.length - 1; i >= 0; i--) {
+              const el = all[i];
+              if (el.hasAttribute('data-fi-hidden') || el.hasAttribute('data-float-islands')) continue;
+              const heldHidden = el.querySelector('[data-fi-hidden]');
+              if (!heldHidden) continue;
+              if (!hasContent(el)) hideBox(el);
+            }
             if (!hasContent(footArea)) hideBox(footArea);
           }
         }

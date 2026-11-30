@@ -2,6 +2,17 @@
 
 All notable changes to Float Islands. The format follows Keep a Changelog and the project uses SemVer.
 
+## [1.4.2] — 2026-11-30
+
+### Fixed
+
+- **The bottom blank came back after cost-meter updated to 1.9.97.** The anonymous wrapper around footer entries switched from `display:contents` to `display:flex`. Our `entriesOf()` only descended through `contents` wrappers, so it stopped reaching the entry shells inside — the Remote shell (its button hidden, but the box itself 42px tall) kept taking space under the cost card. A deep, deepest-first sweep now collapses any shell that contains one of our hidden entries but has no visible content left. Restricted to shells holding a hidden entry, so the cost card's decorative nodes are never touched.
+
+### Notes
+
+- Live: `_footArea` 277px → 227px, `scrollRegion` 497px → 547px, Remote shell `h=42 → display:none`.
+- 35 tests pass (one new: a `display:flex` wrapper still releases its empty Remote shell).
+
 ## [1.4.1] — 2026-11-29
 
 ### Fixed

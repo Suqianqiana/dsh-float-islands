@@ -323,3 +323,24 @@ test('a stale column count can never leave a dead column (1.4.1)', async (t) => 
   await app.settle(160);
   assert.equal(root.style.getPropertyValue('--fi-cols'), String(tiles), 'a re-render puts the settled value back');
 });
+
+test('a footer wrapper that is not display:contents still releases its empty shell (1.4.2)', async (t) => {
+  // cost-meter 1.9.97 wraps footer entries in a display:flex div instead of
+  // display:contents. The empty Remote shell inside must still be collapsed.
+  const html = sidebarHtml().replace(
+    '<div class="cm-footer-stack">今日 0</div>',
+    '<div class="cmWrap"><div class="remoteShell"><button aria-label="Remote">R</button></div><div class="cm-footer-stack">今日 0</div></div>'
+  );
+  const host = await createHost(html);
+  const doc = host.w.document;
+  const shell = doc.querySelector('.remoteShell');
+  const wrap = doc.querySelector('.cmWrap');
+  const card = doc.querySelector('.cm-footer-stack');
+  Object.defineProperty(card, 'offsetWidth', { value: 240, configurable: true });
+  Object.defineProperty(card, 'offsetHeight', { value: 48, configurable: true });
+  const app = await mount(host, { prefs: { _v: 16, hideMigrated: true, migrated: ['Remote'] } });
+  t.after(() => app.teardown());
+  await app.settle(260);
+  assert.equal(shell.getAttribute('data-fi-foot-hidden'), '1', 'the hidden entry shell is collapsed');
+  assert.notEqual(wrap.style.display, 'none', 'the wrapper holding the cost card survives');
+});
