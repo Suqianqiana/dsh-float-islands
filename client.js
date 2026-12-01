@@ -1,5 +1,5 @@
 /**
- * Float Islands — client half.  (V1.3.0-rc.2)
+ * Float Islands — client half.  (V1.4.3)
  *
  * Design:
  *  - Two entry sources merged by label:
@@ -27,7 +27,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react');
     const h = React.createElement;
-    const { useState, useEffect, useRef, useCallback } = React;
+    const { useState, useEffect, useLayoutEffect, useRef, useCallback } = React;
 
     const PKG = 'dsh-float-islands';
     const PREF_KEY = 'dsh-float-islands:prefs';
@@ -90,6 +90,10 @@ window.__ModuleLoader__.load({
         onboardHint: '默认不隐藏原生入口，浮岛与原生侧栏并存。觉得顺手后再一键收起。',
         onboardAction: '收起原生入口',
         onboardLater: '以后再说',
+        reorderHint: '排序：长按浮岛里的图标不松手，再拖到想要的位置即可',
+        entryTipHint: '长按拖动可调整顺序',
+        reorderReset: '恢复默认顺序',
+        dragAria: '拖动排序 {name}',
       },
       en: {
         title: 'Float Islands',
@@ -143,6 +147,10 @@ window.__ModuleLoader__.load({
         onboardHint: 'The native sidebar is left untouched by default, so both stay usable. Collapse it in one click once the island feels right.',
         onboardAction: 'Hide native entries',
         onboardLater: 'Later',
+        reorderHint: 'Order: press and hold a tile, then drag it to the slot you want',
+        entryTipHint: 'Press and hold to reorder',
+        reorderReset: 'Reset order',
+        dragAria: 'Drag to reorder {name}',
       },
     };
     // Replaced with ctx.locale.bind(LOCALE_NS) in apply(); until then (and
@@ -191,6 +199,8 @@ window.__ModuleLoader__.load({
       dockBorder: false,
       position: 'left',      // float side: left | right
       offset: 268,
+      // Tile arrangement from long-press drag: entry ids in visual order.
+      // Empty = the natural sidebar order.
       order: [],
       hidden: [],            // hidden from the island itself
       size: 'md',
@@ -376,7 +386,6 @@ window.__ModuleLoader__.load({
    :hover (that repainted the glass and re-triggered tooltips every frame). The
    grip keeps pointer-events so the captured drag keeps receiving moves. */
 .fi-root.fi-dragging .fi-tile,
-.fi-root.fi-dragging .fi-tip,
 .fi-root.fi-dragging .fi-label,
 .fi-root.fi-dragging .fi-sep,
 .fi-root.fi-dragging .fi-empty { pointer-events: none !important; }
@@ -490,15 +499,34 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
 .fi-tile svg, .fi-svg svg { width: 20px; height: 20px; display: block; pointer-events: none; }
 .fi-svg { display: inline-flex; align-items: center; justify-content: center; }
 .fi-label { font-size: 9px; line-height: 1; max-width: 48px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fi-tip {
-  position: absolute; left: calc(100% + 12px); top: 50%; transform: translateY(-50%);
-  background: var(--dsw-alias-bg-overlay, #222); color: var(--dsw-alias-label-primary, #fff);
-  border: 1px solid var(--fi-border); border-radius: 7px; padding: 4px 8px;
-  font-size: 11px; white-space: nowrap; pointer-events: none; opacity: 0;
-  transition: opacity .12s; box-shadow: 0 4px 14px rgba(0,0,0,.25);
+/* Long-press reorder. The tile follows the pointer through an inline transform
+   written straight to the DOM each frame; --fi-lift carries the "picked up"
+   scale and is registered as a real property so it can ease on its own while
+   the translate stays glued to the cursor. Floating mode is a grid and docked
+   mode a column, so nothing here assumes an axis: the drop slot comes from the
+   live tile rectangles. */
+@property --fi-lift { syntax: '<number>'; inherits: false; initial-value: 1; }
+.fi-root.fi-reordering, .fi-root.fi-reordering .fi-tile { cursor: grabbing; }
+.fi-tile.fi-drag-tile {
+  /* Deliberately not "transition: none": the scale has to ease while the
+     translate must not, so every property except transform is named here. */
+  transition: background .18s ease, color .18s ease, box-shadow .18s ease,
+    --fi-lift .16s cubic-bezier(.22,1,.36,1);
+  z-index: 30;
+  color: var(--fi-brand);
+  background: color-mix(in srgb, var(--fi-brand) 16%, transparent);
+  box-shadow: 0 14px 30px rgba(0,0,0,.34), 0 2px 6px rgba(0,0,0,.18);
+  will-change: transform;
 }
-.fi-root.fi-right .fi-tip { left: auto; right: calc(100% + 12px); }
-.fi-tile:hover .fi-tip { opacity: 1; }
+/* Neighbours part around the dragged tile: a short transform transition is what
+   turns each FLIP pass into a slide instead of a jump. */
+.fi-root.fi-reordering .fi-tile:not(.fi-drag-tile) {
+  transition: transform .2s cubic-bezier(.2,.75,.3,1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fi-tile.fi-drag-tile { transition: background .18s ease, color .18s ease, box-shadow .18s ease; }
+  .fi-root.fi-reordering .fi-tile:not(.fi-drag-tile) { transition: none; }
+}
 .fi-sep { width: 60%; height: 1px; margin: 1px auto; background: var(--fi-border); }
 /* In grid (float) mode the grip & separators span the full row; they only
    render in single-column/dock anyway but this keeps the grid tidy. */
@@ -559,6 +587,9 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
   -webkit-backdrop-filter: blur(18px) saturate(140%);
 }
 .fi-portal-tip.fi-show { opacity: 1; transform: translateY(-50%) translateX(0); }
+/* Flipped to the left of its anchor: enter from the other side. */
+.fi-portal-tip.fi-left { transform: translateY(-50%) translateX(6px); }
+.fi-portal-tip.fi-left.fi-show { transform: translateY(-50%) translateX(0); }
 .fi-portal-tip b { display: block; font-weight: 600; font-size: 11px; color: inherit; }
 .fi-portal-tip small { display: block; font-size: 10px; color: var(--fi-fg2, #9aa0a6); margin-top: 2px; white-space: nowrap; }
 
@@ -569,6 +600,7 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
 .fi-settings .fi-row:last-child { border-bottom: 0; }
 .fi-row-title { font-size: 14px; line-height: 20px; color: var(--dsw-alias-label-primary); }
 .fi-settings .fi-hint { font-size: 11px; color: var(--dsw-alias-label-secondary); margin-top: 2px; }
+.fi-settings .fi-reorder-hint { padding: 2px 2px 8px; }
 .fi-entry-toolbar { display: flex; gap: 8px; padding: 8px 0 4px; }
 /* Bottom action bar: pinned on top of the scrolling options, fills the
    full panel width, opaque so rows scrolling underneath are not visible. */
@@ -635,6 +667,12 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
 `;
 
     // ---------- helpers ----------
+    // Tooltip copy is injected as markup (the portaled bubble uses <b>/<small>),
+    // and entry labels come from the host's aria-label — never trust them raw.
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
+        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
     function initialCaps(s) {
       if (!s) return '?';
       const map = { schedules: '⏰', plugins: '🧩', files: '📁', tasks: '✅', chat: '💬', editor: '📝', changes: '🔀', terminal: '⌨️' };
@@ -657,6 +695,44 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
       if (Array.isArray(prefs.migrated)) return prefs.migrated.includes(entry.id);
       // Default rule: everything except new-session & account.
       return !isDefaultExcluded(entry);
+    }
+    // Island order (long-press drag). `prefs.order` holds the ids in the order
+    // the user arranged them; anything it does not list keeps its natural
+    // position *after* the listed ones, so migrating a new entry never rewrites
+    // the arrangement the user already made.
+    function applyOrder(list, order) {
+      if (!Array.isArray(order) || order.length === 0) return list;
+      const rank = new Map();
+      for (let i = 0; i < order.length; i++) {
+        const id = order[i];
+        if (typeof id === 'string' && id && !rank.has(id)) rank.set(id, i);
+      }
+      if (rank.size === 0) return list;
+      const known = [];
+      const rest = [];
+      for (const e of list) (rank.has(e && e.id) ? known : rest).push(e);
+      if (known.length < 2) return list;
+      known.sort((a, b) => rank.get(a.id) - rank.get(b.id));
+      return known.concat(rest);
+    }
+    // Motion that should not fight an accessibility preference.
+    function reduceMotion() {
+      try {
+        return typeof matchMedia === 'function' &&
+          matchMedia('(prefers-reduced-motion: reduce)').matches;
+      } catch (e) { return false; }
+    }
+    // Live preview during a reorder drag: the dragged entry is shown at the
+    // slot the pointer is over, everything else closes ranks around it.
+    function previewOrder(list, id, pos) {
+      if (!id || pos == null) return list;
+      const cur = list.findIndex((e) => e && e.id === id);
+      if (cur < 0) return list;
+      const without = list.filter((e, i) => i !== cur);
+      const at = Math.max(0, Math.min(without.length, pos));
+      const next = without.slice();
+      next.splice(at, 0, list[cur]);
+      return next;
     }
 
     // ---------- panel registry channel (public API) ----------
@@ -1114,25 +1190,48 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
           tipRef.current = tip;
           return () => { tip.remove(); tipRef.current = null; };
         }, []);
-        const showTip = (docked) => {
-          if (tipSuppressed.current) return;
-          const tip = tipRef.current;
-          const grip = rootRef.current?.querySelector('.fi-grip');
-          if (!tip || !grip) return;
-          // Already visible: skip the getBoundingClientRect() (forced layout)
-          // and the innerHTML write — a hover storm must stay cheap.
-          if (tip.classList.contains('fi-show')) return;
-          tip.innerHTML = '<b>' + (docked ? tr('gripDocked') : tr('gripFloat')) + '</b><small>' +
-            (docked ? tr('gripDockedHint') : tr('gripFloatHint')) + '</small>';
-          const r = grip.getBoundingClientRect();
-          // Prefer the right side; flip to the left if it would overflow.
-          const tw = 170;
-          const left = (r.right + 12 + tw < window.innerWidth) ? r.right + 12 : r.left - tw - 12;
+        // One portaled bubble serves both the grip and the entry tiles. The
+        // in-tree bubble the entries used to carry was clipped by the island's
+        // own overflow:auto (the dock is 62px wide, so the hint sat entirely
+        // outside it and never showed). Sharing the element also gives the
+        // entries exactly the grip's look, fade and slide.
+        const tipAnchor = useRef(null);
+        const tipTimer = useRef(0);
+        const placeTip = (tip, anchor) => {
+          const r = anchor.getBoundingClientRect();
+          // Prefer the right side; flip to the left if it would overflow. The
+          // slide-in direction follows the chosen side, so the bubble always
+          // travels out of the anchor rather than across it.
+          const tw = 186;
+          const flipped = !(r.right + 12 + tw < window.innerWidth);
+          const left = flipped ? r.left - tw - 12 : r.right + 12;
           tip.style.left = Math.max(4, left) + 'px';
           tip.style.top = (r.top + r.height / 2) + 'px';
+          tip.classList.toggle('fi-left', flipped);
+        };
+        const showTip = (anchor, title, sub) => {
+          const tip = tipRef.current;
+          if (!tip || !anchor || tipSuppressed.current) return;
+          // Already on screen for this very anchor: skip the layout read and
+          // the innerHTML write, so a hover storm stays cheap.
+          if (tip.classList.contains('fi-show') && tipAnchor.current === anchor) return;
+          tip.innerHTML = '<b>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '');
+          placeTip(tip, anchor);
+          tipAnchor.current = anchor;
           tip.classList.add('fi-show');
         };
-        const hideTip = () => { tipRef.current?.classList.remove('fi-show'); };
+        const hideTip = () => {
+          clearTimeout(tipTimer.current);
+          tipTimer.current = 0;
+          tipAnchor.current = null;
+          if (tipRef.current) tipRef.current.classList.remove('fi-show');
+        };
+        // Hovering is debounced a touch: sweeping the pointer down a column of
+        // tiles should not strobe one bubble per tile on the way.
+        const hoverTip = (anchor, title, sub, delay) => {
+          clearTimeout(tipTimer.current);
+          tipTimer.current = setTimeout(() => showTip(anchor, title, sub), delay || 0);
+        };
 
         // Entries come from the module-level scanner (startScanner in apply).
 
@@ -1520,7 +1619,239 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
 
         if (!prefs.enabled) return null;
 
-        const migrated = entries.filter((e) => isMigrated(e, prefs) && !prefs.hidden.includes(e.id));
+        // ---------- long-press reorder ----------
+        // Press a tile, hold for LONG_PRESS_MS without moving, then drag. The
+        // island re-orders LIVE while the pointer moves (the array is only
+        // previewed — nothing is stored until release) and every other tile
+        // slides aside with a FLIP transition, so the gesture reads as
+        // physical: the neighbours open a gap exactly where the tile will land.
+        const LONG_PRESS_MS = 380;
+        const LONG_PRESS_SLOP = 8;
+        const reorderRef = useRef(null);
+        const suppressClickRef = useRef(false);
+        const slotRef = useRef(null);          // id -> {x,y} layout slot, for FLIP
+        const [dragId, setDragId] = useState(null);
+        const [dragPos, setDragPos] = useState(null);
+        const rafOf = (fn) => (typeof requestAnimationFrame === 'function'
+          ? requestAnimationFrame(fn) : setTimeout(fn, 16));
+
+        const cellOf = (el) => {
+          const r = el.getBoundingClientRect();
+          return { cx: (r.left + r.right) / 2, cy: (r.top + r.bottom) / 2 };
+        };
+        // Nearest other cell wins; which half of it the pointer is in decides
+        // before/after. Comparing the dominant axis keeps the vertical dock,
+        // the 1-column island and a multi-column grid on one code path.
+        const dropSlotOf = (targets, rects, px, py) => {
+          let best = null;
+          let bestD = Infinity;
+          for (const n of targets) {
+            const r = rects.get(n.getAttribute('data-fi-id'));
+            if (!r) continue;
+            const ddx = px - r.cx;
+            const ddy = py - r.cy;
+            const d = ddx * ddx + ddy * ddy;
+            if (d < bestD) { bestD = d; best = { n, r }; }
+          }
+          if (!best) return null;
+          const after = Math.abs(px - best.r.cx) >= Math.abs(py - best.r.cy)
+            ? px > best.r.cx : py > best.r.cy;
+          return targets.indexOf(best.n) + (after ? 1 : 0);
+        };
+        // The dragged tile follows the pointer through an inline transform
+        // written straight to the DOM — one property per frame, no React
+        // render, and nothing a re-render could overwrite. The scale rides on
+        // --fi-lift so the "pick up" pop animates independently of the drag.
+        const paintDrag = () => {
+          const st = reorderRef.current;
+          if (!st || !st.el) return;
+          st.el.style.transform = 'translate3d(' + (st.dx + st.flipX) + 'px,' +
+            (st.dy + st.flipY) + 'px,0) scale(var(--fi-lift, 1))';
+        };
+
+        // FLIP pass. Runs after the preview order has landed in the DOM: every
+        // tile that moved is put back on its old slot for one frame, then
+        // eased into the new one. The dragged tile is the exception — its slot
+        // shift is folded into flipX/flipY so it stays glued to the pointer
+        // instead of trailing the cursor.
+        useLayoutEffect(() => {
+          const root = rootRef.current;
+          if (!root || !dragId) { slotRef.current = null; return; }
+          const tiles = [...root.querySelectorAll('.fi-tile')];
+          const prev = slotRef.current;
+          const next = new Map();
+          for (const el of tiles) {
+            next.set(el.getAttribute('data-fi-id'), { x: el.offsetLeft, y: el.offsetTop });
+          }
+          const st = reorderRef.current;
+          if (prev) {
+            for (const el of tiles) {
+              const id = el.getAttribute('data-fi-id');
+              const p = prev.get(id);
+              const n = next.get(id);
+              if (!p || !n) continue;
+              const dx = p.x - n.x;
+              const dy = p.y - n.y;
+              if (!dx && !dy) continue;
+              if (st && st.id === id) {
+                // ACCUMULATE: the visual position is layout + transform, so
+                // moving the tile to another slot shifts its layout box and
+                // the offset has to absorb every shift, not just the last one
+                // (overwriting it made the tile jump a slot on every swap).
+                st.el = el;
+                st.flipX += dx;
+                st.flipY += dy;
+                paintDrag();
+                continue;
+              }
+              // Two-step flip: jump to the old slot with transitions off, flush,
+              // then release into the new slot so the browser has both ends.
+              el.style.transition = 'none';
+              el.style.transform = 'translate3d(' + dx + 'px,' + dy + 'px,0)';
+              if (reduceMotion()) { el.style.transform = ''; continue; }
+              void el.offsetWidth;
+              // Gentler deceleration than the old .22,1,.36,1: that curve spent
+              // two thirds of its travel in the first 40ms and read as a snap.
+              el.style.transition = 'transform .2s cubic-bezier(.2,.75,.3,1)';
+              el.style.transform = '';
+              clearTimeout(el._fiFlipT);
+              el._fiFlipT = setTimeout(() => { el.style.transition = ''; el._fiFlipT = 0; }, 240);
+            }
+          }
+          slotRef.current = next;
+        }, [dragPos, dragId]);
+
+        const onTileDown = (ev, entry) => {
+          if (ev.button) return;                       // primary button / touch
+          const root = rootRef.current;
+          if (!root || reorderRef.current) return;
+          const el = ev.currentTarget;
+          const startX = Number(ev.clientX) || 0;
+          const startY = Number(ev.clientY) || 0;
+          const pid = ev.pointerId;
+          const tiles = [...root.querySelectorAll('.fi-tile')];
+          const ids = tiles.map((n) => n.getAttribute('data-fi-id'));
+          const srcIdx = ids.indexOf(entry.id);
+          if (srcIdx < 0) return;
+          const targets = tiles.filter((n) => n !== el);
+          const withoutLen = Math.max(0, ids.length - 1);
+          // Rects and slots are read once: the gesture never changes tile size,
+          // and reading layout per pointermove would be the whole cost.
+          const rects = new Map();
+          slotRef.current = new Map();
+          for (const n of tiles) {
+            const id = n.getAttribute('data-fi-id');
+            rects.set(id, cellOf(n));
+            slotRef.current.set(id, { x: n.offsetLeft, y: n.offsetTop });
+          }
+          const state = {
+            id: entry.id, el, ids, srcIdx, pos: srcIdx,
+            dx: 0, dy: 0, flipX: 0, flipY: 0, armed: false,
+          };
+          suppressClickRef.current = false;
+          reorderRef.current = state;
+          let timer = 0;
+          let frame = 0;
+          let lastX = startX;
+          let lastY = startY;
+          let detached = false;
+
+          const detach = () => {
+            if (detached) return;
+            detached = true;
+            clearTimeout(timer);
+            if (frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame);
+            frame = 0;
+            for (const t of ['pointermove', 'mousemove']) document.removeEventListener(t, move);
+            for (const t of ['pointerup', 'mouseup', 'pointercancel']) document.removeEventListener(t, up);
+            try { el.releasePointerCapture?.(pid); } catch (e) {}
+            if (reorderRef.current === state) reorderRef.current = null;
+          };
+
+          const move = (e) => {
+            const px = Number(e.clientX) || 0;
+            const py = Number(e.clientY) || 0;
+            lastX = px; lastY = py;
+            if (!state.armed) {
+              // Moving before the hold completes means the user is clicking or
+              // scrolling, not reordering.
+              if (Math.abs(px - startX) > LONG_PRESS_SLOP || Math.abs(py - startY) > LONG_PRESS_SLOP) detach();
+              return;
+            }
+            if (e.cancelable) e.preventDefault();
+            state.dx = px - startX;
+            state.dy = py - startY;
+            if (frame) return;
+            frame = rafOf(() => {
+              frame = 0;
+              paintDrag();
+              const slot = dropSlotOf(targets, rects, lastX, lastY);
+              if (slot != null) {
+                const clamped = Math.max(0, Math.min(withoutLen, slot));
+                if (clamped !== state.pos) { state.pos = clamped; setDragPos(clamped); }
+              }
+            });
+          };
+
+          const arm = () => {
+            timer = 0;
+            const shell = rootRef.current;
+            if (!shell || shell !== root) return;
+            state.armed = true;
+            suppressClickRef.current = true;
+            hideTip();
+            shell.classList.add('fi-reordering');
+            el.classList.add('fi-drag-tile');
+            el.style.setProperty('--fi-lift', '1.06');
+            try { el.setPointerCapture?.(pid); } catch (e) {}
+            setDragId(state.id);
+            setDragPos(state.srcIdx);
+          };
+
+          const up = () => {
+            const armed = state.armed;
+            const shell = rootRef.current;
+            detach();
+            if (!armed || !shell) return;
+            const without = state.ids.filter((id) => id !== state.id);
+            const pos = Math.max(0, Math.min(without.length, state.pos));
+            const reordered = pos !== state.srcIdx;
+            // Release: the preview order already IS the final order, so the
+            // tile's layout slot is exactly where it has to land — easing the
+            // transform back to zero is the entire drop animation.
+            el.style.transition = reduceMotion() ? 'none'
+              : 'transform .22s cubic-bezier(.2,.8,.25,1), --fi-lift .2s ease, ' +
+                'background .2s ease, color .2s ease, box-shadow .2s ease';
+            el.style.transform = 'translate3d(0,0,0) scale(var(--fi-lift, 1))';
+            el.style.setProperty('--fi-lift', '1');
+            shell.classList.remove('fi-reordering');
+            setTimeout(() => {
+              el.classList.remove('fi-drag-tile');
+              el.style.transform = '';
+              el.style.transition = '';
+              el.style.removeProperty('--fi-lift');
+            }, 260);
+            setDragId(null);
+            setDragPos(null);
+            if (reordered) {
+              const next = without.slice();
+              next.splice(pos, 0, state.id);
+              setPrefs({ order: next });
+            }
+          };
+
+          document.addEventListener('pointermove', move, { passive: false });
+          document.addEventListener('mousemove', move);
+          document.addEventListener('pointerup', up);
+          document.addEventListener('mouseup', up);
+          document.addEventListener('pointercancel', up);
+          timer = setTimeout(arm, LONG_PRESS_MS);
+        };
+        const migrated = applyOrder(entries.filter((e) => isMigrated(e, prefs) && !prefs.hidden.includes(e.id)), prefs.order);
+        // While a reorder gesture is live the island renders the preview, not
+        // the stored order; both are the same array length, so the columns and
+        // layout rules are unaffected.
+        const shown = dragId ? previewOrder(migrated, dragId, dragPos) : migrated;
         const iconNode = (entry) => entry?.svg
           ? h('span', { className: 'fi-svg', dangerouslySetInnerHTML: { __html: entry.svg } })
           : initialCaps(entry?.id);
@@ -1528,16 +1859,28 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
           const label = labelOf(entry);
           return h('button', {
             type: 'button', key: entry.id, className: 'fi-tile', 'aria-label': label,
+            // No `title`: the browser's native tooltip would pop up next to our
+            // own bubble, so one tile showed two hints at once.
+            'data-fi-id': entry.id,
+            onPointerDown: (ev) => onTileDown(ev, entry),
+            // A long press that armed the reorder must not also open a panel.
+            onContextMenu: (ev) => { if (suppressClickRef.current) ev.preventDefault(); },
             onClick: (ev) => {
               ev.stopPropagation?.();
+              if (suppressClickRef.current) {
+                suppressClickRef.current = false;
+                ev.preventDefault?.();
+                return;
+              }
               if (ACCOUNT_LABEL.test((entry.id || '') + ' ' + (entry.label || ''))) {
                 relocateAccountMenu(ev.currentTarget);
               }
               clickNative(entry);
             },
+            onPointerEnter: (ev) => hoverTip(ev.currentTarget, label, tr('entryTipHint'), 150),
+            onPointerLeave: hideTip,
           }, iconNode(entry),
-            prefs.showLabels ? h('span', { className: 'fi-label' }, label) : null,
-            h('span', { className: 'fi-tip' }, label));
+            prefs.showLabels ? h('span', { className: 'fi-label' }, label) : null);
         };
 
         const docked = prefs.dockMode === 'docked';
@@ -1570,12 +1913,14 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
           h('div', {
             className: 'fi-grip', key: 'grip',
             onPointerDown: onGripDown,
-            onPointerEnter: () => showTip(docked),
+            onPointerEnter: (ev) => showTip(ev.currentTarget,
+              docked ? tr('gripDocked') : tr('gripFloat'),
+              docked ? tr('gripDockedHint') : tr('gripFloatHint')),
             onPointerLeave: hideTip,
             style: { touchAction: 'none' },
           }, '⠿'),
-          ...migrated.map((e) => tile(e)),
-          migrated.length === 0 ? h('div', { className: 'fi-empty', key: 'empty' }, tr('empty')) : null,
+          ...shown.map((e) => tile(e)),
+          shown.length === 0 ? h('div', { className: 'fi-empty', key: 'empty' }, tr('empty')) : null,
           !docked && h('div', {
             className: 'fi-resize', key: 'resize',
             title: tr('resizeTitle'),
@@ -1636,7 +1981,12 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
         h('div', { className: 'fi-entry-toolbar' },
           h('button', { className: 'fi-mini', type: 'button', onClick: () => { setDraftMigrated(entries.map((e) => e.id)); setDirty(true); } }, tr('selectAll')),
           h('button', { className: 'fi-mini', type: 'button', onClick: () => { setDraftMigrated([]); setDirty(true); } }, tr('selectNone')),
-          h('button', { className: 'fi-mini', type: 'button', onClick: reset }, tr('restoreDefault'))
+          h('button', { className: 'fi-mini', type: 'button', onClick: reset }, tr('restoreDefault')),
+          h('button', {
+            className: 'fi-mini', type: 'button',
+            disabled: !(Array.isArray(prefs.order) && prefs.order.length > 0),
+            onClick: () => setPrefs({ order: [] }),
+          }, tr('reorderReset'))
         ),
         h('div', { className: 'fi-entry-list' },
           ...entries.map((e) => {
@@ -1650,6 +2000,7 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
             );
           })
         ),
+        h('div', { className: 'fi-hint fi-reorder-hint' }, tr('reorderHint')),
 
         // All settings below take effect instantly — no save needed.
         sw('enabled', tr('enable'), tr('enableHint')),

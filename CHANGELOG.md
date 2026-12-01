@@ -2,6 +2,26 @@
 
 All notable changes to Float Islands. The format follows Keep a Changelog and the project uses SemVer.
 
+## [1.4.3] — 2026-12-02
+
+### Added
+
+- **Reorder the island by long-press dragging a tile.** Press and hold an entry for ~380ms, then drag: the tile lifts, the neighbours part around it, and the arrangement is stored in `prefs.order`. Moving more than 8px before the hold completes counts as a click or scroll, and a long press that ends without dragging never activates the entry. Works in dock mode (a column) and float mode (a grid) — the drop slot comes from the live tile rectangles, so no axis is assumed. The settings page gained a hint line and a **reset order** button.
+
+### Changed
+
+- **Entry tooltips now use the dock grip's bubble.** The old `span.fi-tip` lived inside the island, which has `overflow:auto`; the dock is 62px wide, so the bubble sat entirely outside the box and was clipped — hovering an entry showed nothing at all. Grip and entries now share the single portaled bubble, so they get the same tint, border, blur, fade and slide. The entry bubble also carries a second line — 长按拖动可调整顺序 — and the slide direction follows whichever side the bubble lands on.
+
+### Fixed
+
+- **The dragged tile ran away from the cursor on every swap.** The FLIP compensation that keeps a reordering tile glued was *assigned* (`flipX = old − new`) instead of accumulated. Each swap moves the tile's layout box, so only the last shift was compensated and the tile jumped a slot when positions changed. Now `flipX += old − new`.
+
+### Notes
+
+- Measured in headless Chromium with real mouse events: `driftX/driftY` stay at −1px (sub-pixel rounding) across three consecutive swaps; the order persists and no gesture class is left behind.
+- Neighbour easing softened from `cubic-bezier(.22,1,.36,1)` — 64% of the travel in the first 40ms, which read as a snap — to `.2s cubic-bezier(.2,.75,.3,1)` (30% at 44ms, settled around 200ms).
+- 45 tests pass (6 reorder + 4 tooltip cases new).
+
 ## [1.4.2] — 2026-11-30
 
 ### Fixed

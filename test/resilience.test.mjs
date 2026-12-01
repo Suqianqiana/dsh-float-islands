@@ -344,3 +344,215 @@ test('a footer wrapper that is not display:contents still releases its empty she
   assert.equal(shell.getAttribute('data-fi-foot-hidden'), '1', 'the hidden entry shell is collapsed');
   assert.notEqual(wrap.style.display, 'none', 'the wrapper holding the cost card survives');
 });
+// ---------- long-press reorder (1.4.3) ----------
+// jsdom lays nothing out, so each tile gets a synthetic vertical stack: tile i
+// occupies y = i*52 .. i*52+44. That is exactly the dock geometry the gesture
+// reads at pointerdown.
+function stackTiles(app, h = 44, gap = 8) {
+  const tiles = [...app.islandHost.querySelectorAll('.fi-tile')];
+  tiles.forEach((el, i) => {
+    const top = i * (h + gap);
+    el.getBoundingClientRect = () => ({
+      x: 0, y: top, top, bottom: top + h, left: 0, right: h, width: h, height: h,
+      toJSON() { return this; },
+    });
+  });
+  return tiles;
+}
+function pointer(w, target, type, x, y) {
+  target.dispatchEvent(new w.MouseEvent(type, {
+    bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0,
+  }));
+}
+
+test('long-press a tile and drag it into another slot (1.4.3)', async (t) => {
+  const host = await createHost(sidebarHtml());
+  const app = await mount(host);
+  t.after(() => app.teardown());
+  assert.deepEqual(app.tiles(), ['插件', '插件商店', '定时任务', '知识中心'], 'natural order first');
+
+  const tiles = stackTiles(app);
+  pointer(host.w, tiles[0], 'pointerdown', 22, 22);
+  await app.settle(120);
+  assert.equal(app.prefs(), null, 'nothing is stored before the hold completes');
+
+  await app.settle(400);                    // hold: the gesture arms
+  pointer(host.w, host.w.document, 'pointermove', 22, 144);
+  await app.settle(40);                     // one frame for the drop target
+  pointer(host.w, host.w.document, 'pointerup', 22, 144);
+  await app.settle(140);
+
+  assert.deepEqual(app.tiles(), ['插件商店', '定时任务', '插件', '知识中心'],
+    'the pressed tile lands after 定时任务');
+  assert.deepEqual(app.prefs()?.order, ['插件商店', '定时任务', '插件', '知识中心'],
+    'the arrangement is persisted');
+});
+
+test('the stored arrangement is applied on mount (1.4.3)', async (t) => {
+  const host = await createHost(sidebarHtml());
+  const app = await mount(host, { prefs: { _v: 16, order: ['知识中心', '插件'] } });
+  t.after(() => app.teardown());
+  assert.deepEqual(app.tiles(), ['知识中心', '插件', '插件商店', '定时任务'],
+    'listed ids first in their order, unlisted ones keep their natural place after');
+});
+
+test('a long press without dragging never activates the entry (1.4.3)', async (t) => {
+  const host = await createHost(sidebarHtml());
+  const app = await mount(host);
+  t.after(() => app.teardown());
+  const tiles = stackTiles(app);
+
+  let hits = 0;
+  host.w.document.querySelector('[data-slot="sidebar"] button[aria-label="插件商店"]')
+    .addEventListener('click', () => { hits += 1; });
+
+  pointer(host.w, tiles[1], 'pointerdown', 22, 74);
+  await app.settle(440);
+  pointer(host.w, host.w.document, 'pointerup', 22, 74);
+  // Browsers deliver the click after the release; it must be swallowed.
+  pointer(host.w, tiles[1], 'click', 22, 74);
+  await app.settle(60);
+
+  assert.equal(hits, 0, 'a long press must not open a panel');
+  assert.deepEqual(app.layoutCalls, [], 'and must not fall through to the layout service');
+  assert.equal(app.prefs()?.order, undefined, 'and must not write an order');
+  assert.deepEqual(app.tiles(), ['插件', '插件商店', '定时任务', '知识中心']);
+});
+
+test('a short press still activates the entry (1.4.3)', async (t) => {
+  const host = await createHost(sidebarHtml());
+  const app = await mount(host);
+  t.after(() => app.teardown());
+  const tiles = stackTiles(app);
+  // The native row is present, so activation goes through it (not the layout
+  // service fallback) — count the clicks it really receives.
+  let hits = 0;
+  host.w.document.querySelector('[data-slot="sidebar"] button[aria-label="定时任务"]')
+    .addEventListener('click', () => { hits += 1; });
+
+  pointer(host.w, tiles[2], 'pointerdown', 22, 126);
+  await app.settle(80);
+  pointer(host.w, host.w.document, 'pointerup', 22, 126);
+  pointer(host.w, tiles[2], 'click', 22, 126);
+  await app.settle(80);
+
+  assert.equal(hits, 1, 'a normal click reaches the native entry');
+});
+
+test('moving before the hold completes cancels the reorder (1.4.3)', async (t) => {
+  const host = await createHost(sidebarHtml());
+  const app = await mount(host);
+  t.after(() => app.teardown());
+  const tiles = stackTiles(app);
+
+  pointer(host.w, tiles[0], 'pointerdown', 22, 22);
+  await app.settle(60);
+  pointer(host.w, host.w.document, 'pointermove', 22, 90);   // beyond the slop, still early
+  await app.settle(460);
+  pointer(host.w, host.w.document, 'pointerup', 22, 90);
+  await app.settle(80);
+
+  assert.equal(app.prefs()?.order, undefined, 'no arrangement is written');
+  assert.deepEqual(app.tiles(), ['插件', '插件商店', '定时任务', '知识中心']);
+  assert.equal(host.w.document.querySelectorAll('.fi-reordering').length, 0, 'no gesture state is left behind');
+});
+
+test('the settings page documents the gesture and can reset the order (1.4.3)', async (t) => {
+  const host = await createHost(sidebarHtml());
+  const app = await mount(host, { prefs: { _v: 16, order: ['知识中心', '插件'] } });
+  t.after(() => app.teardown());
+  assert.ok(app.settingsText().includes('长按'), 'the hint is rendered');
+  const reset = [...app.settingsHost.querySelectorAll('.fi-mini')]
+    .find((b) => b.textContent === '恢复默认顺序');
+  assert.ok(reset, 'reset-order button exists');
+  assert.equal(reset.disabled, false, 'enabled while an arrangement is stored');
+  reset.dispatchEvent(new host.w.MouseEvent('click', { bubbles: true, cancelable: true }));
+  await app.settle(120);
+  assert.deepEqual(app.prefs()?.order, [], 'the order is cleared');
+  assert.deepEqual(app.tiles(), ['插件', '插件商店', '定时任务', '知识中心'], 'and the island returns to natural order');
+});
+
+// ---------- shared tooltip (1.4.3) ----------
+// React synthesises enter/leave from pointerover/pointerout, so the harness
+// fires those with an explicit relatedTarget outside the island.
+function hover(w, el) {
+  el.dispatchEvent(new w.MouseEvent('pointerover', {
+    bubbles: true, relatedTarget: w.document.body,
+  }));
+}
+
+test('hovering an entry shows the shared bubble with the reorder hint (1.4.3)', async (t) => {
+  const host = await createHost(sidebarHtml());
+  const app = await mount(host);
+  t.after(() => app.teardown());
+
+  const tip = host.w.document.querySelector('.fi-portal-tip');
+  assert.ok(tip, 'exactly one portaled bubble is mounted on <body>');
+  assert.equal(host.w.document.querySelectorAll('.fi-portal-tip').length, 1);
+
+  const tile = app.tile('插件');
+  assert.equal(tile.querySelector('.fi-tip'), null, 'no in-tree bubble is left (it was clipped by the island)');
+
+  hover(host.w, tile);
+  await app.settle(240);
+  assert.ok(tip.classList.contains('fi-show'), 'the bubble is shown');
+  assert.equal(tip.querySelector('b').textContent, '插件', 'the entry name is the title');
+  assert.equal(tip.querySelector('small').textContent, '长按拖动可调整顺序', 'and the reorder hint is the subtitle');
+  assert.equal(tip.style.left, '12px', 'placed to the right of a zero-width tile');
+});
+
+test('the grip keeps its own tooltip on the same bubble (1.4.3)', async (t) => {
+  const host = await createHost(sidebarHtml());
+  const app = await mount(host);
+  t.after(() => app.teardown());
+  const tip = host.w.document.querySelector('.fi-portal-tip');
+  const grip = app.islandHost.querySelector('.fi-grip');
+  hover(host.w, grip);
+  await app.settle(80);
+  assert.equal(tip.querySelector('b').textContent, '吸附中');
+  assert.ok(/点击展开/.test(tip.querySelector('small').textContent));
+});
+
+test('moving the pointer away hides the bubble (1.4.3)', async (t) => {
+  const host = await createHost(sidebarHtml());
+  const app = await mount(host);
+  t.after(() => app.teardown());
+  const tip = host.w.document.querySelector('.fi-portal-tip');
+  const tile = app.tile('插件');
+  hover(host.w, tile);
+  await app.settle(240);
+  assert.ok(tip.classList.contains('fi-show'));
+  tile.dispatchEvent(new host.w.MouseEvent('pointerout', {
+    bubbles: true, relatedTarget: host.w.document.body,
+  }));
+  await app.settle(80);
+  assert.equal(tip.classList.contains('fi-show'), false, 'the bubble is dismissed');
+});
+
+test('an entry label with markup is escaped in the bubble (1.4.3)', async (t) => {
+  const html = sidebarHtml().replace('aria-label="插件"', 'aria-label="插件<b>x</b>"');
+  const host = await createHost(html);
+  const app = await mount(host);
+  t.after(() => app.teardown());
+  const tip = host.w.document.querySelector('.fi-portal-tip');
+  const tile = [...app.islandHost.querySelectorAll('.fi-tile')]
+    .find((el) => (el.getAttribute('aria-label') || '').includes('<b>'));
+  assert.ok(tile, 'the odd label was scanned');
+  hover(host.w, tile);
+  await app.settle(240);
+  assert.equal(tip.querySelectorAll('b').length, 1, 'the label did not inject its own markup');
+  assert.ok(tip.querySelector('b').textContent.includes('<b>x</b>'));
+});
+
+test('an entry carries no native title, so only one hint can show (1.4.3)', async (t) => {
+  const host = await createHost(sidebarHtml());
+  const app = await mount(host);
+  t.after(() => app.teardown());
+  const tiles = [...app.islandHost.querySelectorAll('.fi-tile')];
+  assert.ok(tiles.length > 0);
+  for (const tile of tiles) {
+    assert.equal(tile.hasAttribute('title'), false,
+      'a title attribute makes the browser pop its own tooltip next to our bubble');
+    assert.ok(tile.getAttribute('aria-label'), 'the accessible name is kept');
+  }
+});
