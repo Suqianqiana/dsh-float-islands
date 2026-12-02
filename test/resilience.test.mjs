@@ -556,3 +556,34 @@ test('an entry carries no native title, so only one hint can show (1.4.3)', asyn
     assert.ok(tile.getAttribute('aria-label'), 'the accessible name is kept');
   }
 });
+
+test('a reorder drag previews with transforms and never reorders the DOM (1.4.4)', async (t) => {
+  const host = await createHost(sidebarHtml());
+  const app = await mount(host);
+  t.after(() => app.teardown());
+  const before = app.tiles();
+  const tiles = stackTiles(app);
+
+  pointer(host.w, tiles[0], 'pointerdown', 22, 22);
+  await app.settle(440);
+  pointer(host.w, host.w.document, 'pointermove', 22, 144);
+  await app.settle(60);
+
+  // Mid-gesture: React has not been told anything, so the DOM order is
+  // untouched — the preview lives entirely in transforms. That is what keeps a
+  // slot change from costing a render plus a repaint of the island.
+  assert.deepEqual(app.tiles(), before, 'the DOM order is unchanged during the drag');
+  const moved = tiles.filter((el) => el.style.transform);
+  assert.ok(moved.length > 0, 'neighbours are displaced with transforms');
+  assert.ok(moved.every((el) => /translate3d\(/.test(el.style.transform)), 'and only by translating');
+
+  pointer(host.w, host.w.document, 'pointerup', 22, 144);
+  await app.settle(160);
+
+  assert.deepEqual(app.tiles(), ['插件商店', '定时任务', '插件', '知识中心'], 'the release commits the new order');
+  await app.settle(340);   // the dragged tile is still flying into its slot
+  const left = [...app.islandHost.querySelectorAll('.fi-tile')].filter((el) => el.style.transform);
+  assert.equal(left.length, 0, 'no preview transform is left behind');
+  assert.equal(app.islandHost.querySelectorAll('.fi-drag-tile').length, 0);
+  assert.equal(app.islandHost.querySelectorAll('.fi-reordering').length, 0);
+});

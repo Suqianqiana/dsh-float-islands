@@ -2,6 +2,21 @@
 
 All notable changes to Float Islands. The format follows Keep a Changelog and the project uses SemVer.
 
+## [1.4.4] — 2026-12-03
+
+### Fixed
+
+- **A visible hitch every time a dragged tile passed over another entry.** Three separate costs stacked on each slot change:
+  1. **React re-rendered the island to preview the new order**, and the browser then had to move DOM nodes inside the island's `backdrop-filter` surface. The drag no longer touches the DOM at all: the arrangement is previewed with transforms (the dragged tile follows the pointer, the neighbours slide into the slots they will occupy) and React is told once, on release.
+  2. **The FLIP pass read `offsetLeft`/`offsetTop` right after React had mutated the DOM**, forcing a synchronous layout on every swap — then wrote a start transform, read `offsetWidth` to flush it, and wrote the end value, a second forced layout per moved tile. Slot geometry is now captured once at pointerdown and every displacement is index arithmetic (all tiles share one size in both dock and float mode); the easing runs as a Web Animation, which never touches layout.
+  3. **The entry tooltip was re-triggered mid-drag.** Passing over another tile fires `pointerenter`, so the hint bubble popped up under the hand ~150ms later — wrong to look at, and one more `backdrop-filter` layer to paint exactly when the slot changed. Tooltips are now suppressed for the whole gesture.
+
+### Notes
+
+- Measured in Chromium with real mouse events: worst frame delay during a 7-swap drag went from 33–67 ms (2–4 dropped frames) to ~16 ms, i.e. no dropped frame; the tooltip stays hidden (7/7 samples).
+- Cursor-to-tile drift stays at −1 px, the order still persists, and no inline transform or gesture class is left behind.
+- 47 tests pass (1 new: the drag previews with transforms and never reorders the DOM mid-gesture).
+
 ## [1.4.3] — 2026-12-02
 
 ### Added

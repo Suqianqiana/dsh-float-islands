@@ -1,6 +1,6 @@
 {
   "name": "dsh-float-islands",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "private": false,
   "description": "浮岛栏 Float Islands：把左栏全部入口收进一个可拖拽的玻璃浮岛，面板走 sidebar.panellist 注册表，与原生界面和壁纸引擎共存。",
   "type": "module",

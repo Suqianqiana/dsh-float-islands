@@ -1,5 +1,5 @@
 /**
- * Float Islands — client half.  (V1.4.3)
+ * Float Islands — client half.  (V1.4.4)
  *
  * Design:
  *  - Two entry sources merged by label:
@@ -722,18 +722,7 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
           matchMedia('(prefers-reduced-motion: reduce)').matches;
       } catch (e) { return false; }
     }
-    // Live preview during a reorder drag: the dragged entry is shown at the
-    // slot the pointer is over, everything else closes ranks around it.
-    function previewOrder(list, id, pos) {
-      if (!id || pos == null) return list;
-      const cur = list.findIndex((e) => e && e.id === id);
-      if (cur < 0) return list;
-      const without = list.filter((e, i) => i !== cur);
-      const at = Math.max(0, Math.min(without.length, pos));
-      const next = without.slice();
-      next.splice(at, 0, list[cur]);
-      return next;
-    }
+
 
     // ---------- panel registry channel (public API) ----------
     // `sidebar.panellist` is the sidebar's own source of truth for its panel
@@ -1229,6 +1218,10 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
         // Hovering is debounced a touch: sweeping the pointer down a column of
         // tiles should not strobe one bubble per tile on the way.
         const hoverTip = (anchor, title, sub, delay) => {
+          // A reorder gesture sweeps the pointer over every tile it passes; a
+          // bubble popping up under the hand mid-drag is both wrong to look at
+          // and expensive (it is another backdrop-filter layer).
+          if (tipSuppressed.current) return;
           clearTimeout(tipTimer.current);
           tipTimer.current = setTimeout(() => showTip(anchor, title, sub), delay || 0);
         };
@@ -1620,24 +1613,30 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
         if (!prefs.enabled) return null;
 
         // ---------- long-press reorder ----------
-        // Press a tile, hold for LONG_PRESS_MS without moving, then drag. The
-        // island re-orders LIVE while the pointer moves (the array is only
-        // previewed — nothing is stored until release) and every other tile
-        // slides aside with a FLIP transition, so the gesture reads as
-        // physical: the neighbours open a gap exactly where the tile will land.
+        // Press a tile, hold for LONG_PRESS_MS without moving, then drag.
+        //
+        // The DOM is never reordered while the gesture is live: React only
+        // hears about the arrangement once, on release. Everything on screen
+        // during the drag is a transform — the dragged tile follows the
+        // pointer, the neighbours slide into the slot they will occupy — so a
+        // slot change costs a couple of style writes instead of a React
+        // render plus a DOM move inside the island's backdrop-filter surface.
+        // That difference is exactly the hitch you feel when a tile passes
+        // over another one.
         const LONG_PRESS_MS = 380;
         const LONG_PRESS_SLOP = 8;
         const reorderRef = useRef(null);
         const suppressClickRef = useRef(false);
-        const slotRef = useRef(null);          // id -> {x,y} layout slot, for FLIP
-        const [dragId, setDragId] = useState(null);
-        const [dragPos, setDragPos] = useState(null);
+        const dropRef = useRef(null);           // geometry handed to the commit
         const rafOf = (fn) => (typeof requestAnimationFrame === 'function'
           ? requestAnimationFrame(fn) : setTimeout(fn, 16));
 
+        // Slot geometry, captured once per gesture: the hit test needs the
+        // centre, the preview needs the corner. Reading it per move (or per
+        // swap) would force a synchronous layout each time.
         const cellOf = (el) => {
           const r = el.getBoundingClientRect();
-          return { cx: (r.left + r.right) / 2, cy: (r.top + r.bottom) / 2 };
+          return { left: r.left, top: r.top, cx: (r.left + r.right) / 2, cy: (r.top + r.bottom) / 2 };
         };
         // Nearest other cell wins; which half of it the pointer is in decides
         // before/after. Comparing the dominant axis keeps the vertical dock,
@@ -1658,68 +1657,80 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
             ? px > best.r.cx : py > best.r.cy;
           return targets.indexOf(best.n) + (after ? 1 : 0);
         };
-        // The dragged tile follows the pointer through an inline transform
-        // written straight to the DOM — one property per frame, no React
-        // render, and nothing a re-render could overwrite. The scale rides on
-        // --fi-lift so the "pick up" pop animates independently of the drag.
+        // The dragged tile keeps its DOM slot for the whole gesture, so it only
+        // ever needs the pointer delta. No flip compensation, no re-render.
         const paintDrag = () => {
           const st = reorderRef.current;
           if (!st || !st.el) return;
-          st.el.style.transform = 'translate3d(' + (st.dx + st.flipX) + 'px,' +
-            (st.dy + st.flipY) + 'px,0) scale(var(--fi-lift, 1))';
+          st.el.style.transform = 'translate3d(' + st.dx + 'px,' + st.dy + 'px,0) scale(var(--fi-lift, 1))';
+        };
+        // Neighbours: translate each one to the slot it would occupy. The CSS
+        // transition on .fi-tile:not(.fi-drag-tile) does the easing and
+        // re-targets from wherever the tile currently is, so a second swap
+        // mid-flight stays smooth.
+        const applyPreview = (st, pos) => {
+          const { ids, srcIdx: src, rects, els } = st;
+          const slot = (k) => rects.get(ids[k]);
+          for (let i = 0; i < ids.length; i++) {
+            if (i === src) continue;
+            const el = els.get(ids[i]);
+            if (!el) continue;
+            const j = i < src ? i : i - 1;          // index in the "without" list
+            const nj = j < pos ? j : j + 1;         // index after the insert
+            const from = slot(i);
+            const to = slot(nj);
+            if (!from || !to) continue;
+            const dx = to.left - from.left;
+            const dy = to.top - from.top;
+            el.style.transform = (dx || dy) ? 'translate3d(' + dx + 'px,' + dy + 'px,0)' : '';
+          }
+        };
+        // Drop the preview transforms without animating: at this instant each
+        // tile's layout already sits where it was being previewed.
+        const clearPreview = (st, keep) => {
+          for (const el of st.els.values()) {
+            if (el === keep) continue;
+            el.style.transition = 'none';
+            el.style.transform = '';
+            rafOf(() => { el.style.transition = ''; });
+          }
+        };
+        const landStyle = () => (reduceMotion() ? 'none'
+          : 'transform .22s cubic-bezier(.2,.8,.25,1), --fi-lift .2s ease, ' +
+            'background .2s ease, color .2s ease, box-shadow .2s ease');
+        const settle = (el) => {
+          setTimeout(() => {
+            el.classList.remove('fi-drag-tile');
+            el.style.transform = '';
+            el.style.transition = '';
+            el.style.removeProperty('--fi-lift');
+          }, 280);
         };
 
-        // FLIP pass. Runs after the preview order has landed in the DOM: every
-        // tile that moved is put back on its old slot for one frame, then
-        // eased into the new one. The dragged tile is the exception — its slot
-        // shift is folded into flipX/flipY so it stays glued to the pointer
-        // instead of trailing the cursor.
+        // Runs once, on the render that commits the new order. The nodes have
+        // already moved to their final slots, so the preview transforms must be
+        // dropped here (before paint) or every tile would jump one slot.
         useLayoutEffect(() => {
-          const root = rootRef.current;
-          if (!root || !dragId) { slotRef.current = null; return; }
-          const tiles = [...root.querySelectorAll('.fi-tile')];
-          const prev = slotRef.current;
-          const next = new Map();
-          for (const el of tiles) {
-            next.set(el.getAttribute('data-fi-id'), { x: el.offsetLeft, y: el.offsetTop });
-          }
-          const st = reorderRef.current;
-          if (prev) {
-            for (const el of tiles) {
-              const id = el.getAttribute('data-fi-id');
-              const p = prev.get(id);
-              const n = next.get(id);
-              if (!p || !n) continue;
-              const dx = p.x - n.x;
-              const dy = p.y - n.y;
-              if (!dx && !dy) continue;
-              if (st && st.id === id) {
-                // ACCUMULATE: the visual position is layout + transform, so
-                // moving the tile to another slot shifts its layout box and
-                // the offset has to absorb every shift, not just the last one
-                // (overwriting it made the tile jump a slot on every swap).
-                st.el = el;
-                st.flipX += dx;
-                st.flipY += dy;
-                paintDrag();
-                continue;
-              }
-              // Two-step flip: jump to the old slot with transitions off, flush,
-              // then release into the new slot so the browser has both ends.
-              el.style.transition = 'none';
-              el.style.transform = 'translate3d(' + dx + 'px,' + dy + 'px,0)';
-              if (reduceMotion()) { el.style.transform = ''; continue; }
-              void el.offsetWidth;
-              // Gentler deceleration than the old .22,1,.36,1: that curve spent
-              // two thirds of its travel in the first 40ms and read as a snap.
-              el.style.transition = 'transform .2s cubic-bezier(.2,.75,.3,1)';
-              el.style.transform = '';
-              clearTimeout(el._fiFlipT);
-              el._fiFlipT = setTimeout(() => { el.style.transition = ''; el._fiFlipT = 0; }, 240);
-            }
-          }
-          slotRef.current = next;
-        }, [dragPos, dragId]);
+          const d = dropRef.current;
+          if (!d) return;
+          dropRef.current = null;
+          const { el, ids, rects, els, srcIdx: src, pos, dx, dy } = d;
+          clearPreview(d);
+          const from = rects.get(ids[src]);
+          const to = rects.get(ids[pos]);
+          if (!el || !from || !to) return;
+          // Keep the tile where the pointer left it, expressed against its new
+          // layout slot, then let it fly the rest of the way home.
+          el.style.transition = 'none';
+          el.style.transform = 'translate3d(' + ((from.left + dx) - to.left) + 'px,' +
+            ((from.top + dy) - to.top) + 'px,0) scale(var(--fi-lift, 1))';
+          rafOf(() => {
+            el.style.transition = landStyle();
+            el.style.transform = 'translate3d(0,0,0) scale(var(--fi-lift, 1))';
+            el.style.setProperty('--fi-lift', '1');
+            settle(el);
+          });
+        }, [prefs.order]);
 
         const onTileDown = (ev, entry) => {
           if (ev.button) return;                       // primary button / touch
@@ -1735,18 +1746,16 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
           if (srcIdx < 0) return;
           const targets = tiles.filter((n) => n !== el);
           const withoutLen = Math.max(0, ids.length - 1);
-          // Rects and slots are read once: the gesture never changes tile size,
-          // and reading layout per pointermove would be the whole cost.
           const rects = new Map();
-          slotRef.current = new Map();
+          const els = new Map();
           for (const n of tiles) {
             const id = n.getAttribute('data-fi-id');
             rects.set(id, cellOf(n));
-            slotRef.current.set(id, { x: n.offsetLeft, y: n.offsetTop });
+            els.set(id, n);
           }
           const state = {
-            id: entry.id, el, ids, srcIdx, pos: srcIdx,
-            dx: 0, dy: 0, flipX: 0, flipY: 0, armed: false,
+            id: entry.id, el, ids, srcIdx, pos: srcIdx, rects, els,
+            dx: 0, dy: 0, armed: false,
           };
           suppressClickRef.current = false;
           reorderRef.current = state;
@@ -1786,10 +1795,11 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
               frame = 0;
               paintDrag();
               const slot = dropSlotOf(targets, rects, lastX, lastY);
-              if (slot != null) {
-                const clamped = Math.max(0, Math.min(withoutLen, slot));
-                if (clamped !== state.pos) { state.pos = clamped; setDragPos(clamped); }
-              }
+              if (slot == null) return;
+              const clamped = Math.max(0, Math.min(withoutLen, slot));
+              if (clamped === state.pos) return;
+              state.pos = clamped;
+              applyPreview(state, clamped);
             });
           };
 
@@ -1799,13 +1809,12 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
             if (!shell || shell !== root) return;
             state.armed = true;
             suppressClickRef.current = true;
+            tipSuppressed.current = true;
             hideTip();
             shell.classList.add('fi-reordering');
             el.classList.add('fi-drag-tile');
             el.style.setProperty('--fi-lift', '1.06');
             try { el.setPointerCapture?.(pid); } catch (e) {}
-            setDragId(state.id);
-            setDragPos(state.srcIdx);
           };
 
           const up = () => {
@@ -1815,29 +1824,23 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
             if (!armed || !shell) return;
             const without = state.ids.filter((id) => id !== state.id);
             const pos = Math.max(0, Math.min(without.length, state.pos));
-            const reordered = pos !== state.srcIdx;
-            // Release: the preview order already IS the final order, so the
-            // tile's layout slot is exactly where it has to land — easing the
-            // transform back to zero is the entire drop animation.
-            el.style.transition = reduceMotion() ? 'none'
-              : 'transform .22s cubic-bezier(.2,.8,.25,1), --fi-lift .2s ease, ' +
-                'background .2s ease, color .2s ease, box-shadow .2s ease';
-            el.style.transform = 'translate3d(0,0,0) scale(var(--fi-lift, 1))';
-            el.style.setProperty('--fi-lift', '1');
             shell.classList.remove('fi-reordering');
-            setTimeout(() => {
-              el.classList.remove('fi-drag-tile');
-              el.style.transform = '';
-              el.style.transition = '';
-              el.style.removeProperty('--fi-lift');
-            }, 260);
-            setDragId(null);
-            setDragPos(null);
-            if (reordered) {
+            setTimeout(() => { tipSuppressed.current = false; }, 220);
+            if (pos !== state.srcIdx) {
               const next = without.slice();
               next.splice(pos, 0, state.id);
+              // Hand the geometry to the commit render: it cannot read layout
+              // from here, the nodes are about to move.
+              dropRef.current = { ...state, pos };
               setPrefs({ order: next });
+              return;
             }
+            // Nothing moved: glide the tile back into its own slot.
+            clearPreview(state, el);
+            el.style.transition = landStyle();
+            el.style.transform = 'translate3d(0,0,0) scale(var(--fi-lift, 1))';
+            el.style.setProperty('--fi-lift', '1');
+            settle(el);
           };
 
           document.addEventListener('pointermove', move, { passive: false });
@@ -1848,10 +1851,6 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
           timer = setTimeout(arm, LONG_PRESS_MS);
         };
         const migrated = applyOrder(entries.filter((e) => isMigrated(e, prefs) && !prefs.hidden.includes(e.id)), prefs.order);
-        // While a reorder gesture is live the island renders the preview, not
-        // the stored order; both are the same array length, so the columns and
-        // layout rules are unaffected.
-        const shown = dragId ? previewOrder(migrated, dragId, dragPos) : migrated;
         const iconNode = (entry) => entry?.svg
           ? h('span', { className: 'fi-svg', dangerouslySetInnerHTML: { __html: entry.svg } })
           : initialCaps(entry?.id);
@@ -1919,8 +1918,8 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
             onPointerLeave: hideTip,
             style: { touchAction: 'none' },
           }, '⠿'),
-          ...shown.map((e) => tile(e)),
-          shown.length === 0 ? h('div', { className: 'fi-empty', key: 'empty' }, tr('empty')) : null,
+          ...migrated.map((e) => tile(e)),
+          migrated.length === 0 ? h('div', { className: 'fi-empty', key: 'empty' }, tr('empty')) : null,
           !docked && h('div', {
             className: 'fi-resize', key: 'resize',
             title: tr('resizeTitle'),
