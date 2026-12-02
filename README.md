@@ -62,6 +62,13 @@ dsh --profile web plugin add link:<本目录绝对路径>
 https://cdn.jsdelivr.net/gh/Suqianqiana/dsh-float-islands@main/market/index.json
 ```
 
+**方式四 · 发布包（不经过 npm）**
+每个 Release 都附带打包好的 tar.gz，可以直接当安装目标：
+
+```bash
+dsh --profile web plugin add https://github.com/Suqianqiana/dsh-float-islands/releases/download/v1.4.4/dsh-float-islands-1.4.4.tgz
+```
+
 > 修改 `client.js` 后刷新页面即可；修改 `package.json` 里的 `dsh.client` 声明需要完全重启 DSH。
 
 ## 设置项
