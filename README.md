@@ -10,6 +10,11 @@
   <img src="docs/preview-float-2col.jpg" width="49%" alt="浮岛模式：两列">
   <img src="docs/preview-float-row.jpg" width="49%" alt="浮岛模式：全部摊成一行">
 </p>
+<p align="center">
+  <img src="docs/preview-native-light.jpg" width="49%" alt="不开壁纸 · 浅色主题：浮岛与系统侧栏同色、无阴影">
+  <img src="docs/preview-native-dark.jpg" width="49%" alt="不开壁纸 · 深色主题：浮岛与系统侧栏同色、无阴影">
+</p>
+<p align="center"><sub>不开壁纸引擎时（1.4.5）：浮岛直接采用系统侧栏的底色，阴影默认关闭，两栏是同一块平面</sub></p>
 
 <p align="center"><sub>真实 DSH 界面（浏览器端 · 空会话 · 原生入口已收起 · 玻璃跟随壁纸引擎的液态玻璃）<br>左上 吸附竖栏 · 右上 单列浮岛 · 左下 两列 · 右下 全部一行</sub></p>
 
@@ -29,6 +34,7 @@
 - 🖱 **可拖动 + 可调列数**：抓 ⠿ 拖动；拖右侧边框从 1 列切到全部一行。
 - 🪟 **液态玻璃跟随**（1.4.0）：壁纸引擎打开「左侧栏液态玻璃」时，浮岛套用**同一张配方**——同一个玻璃色、同一道釉光、同一份雾化与饱和度，拖动它的滑杆浮岛当帧同步；关掉壁纸引擎的开关，浮岛立刻回到自己的玻璃。
 - 🎨 **壁纸共存**：半透明毛玻璃 + DSH 主题 token，检测到壁纸引擎/皮肤时自动换成更克制的玻璃层，绝不铺不透明画布。
+- 🪞 **跟系统侧栏同色**（1.4.5）：没开壁纸引擎时，浮岛不再用"半透明叠加"猜颜色，而是实时读取系统左栏真正绘制出来的底色并平铺上去——浅色/深色主题、各种皮肤都逐像素一致，也没有多余的投影（阴影是开关，默认关）。
 - ⚙️ **设置页**：入口迁移、是否隐藏原生入口、液态玻璃跟随、吸附直角、吸附描边、图标尺寸、列数、停靠位置、复位位置。
 - 🌐 **中英双语**：跟随 DSH 语言设置。
 - 🧩 **不抢事件**：点击仍代理给原生按钮，宿主的埋点、弹窗、快捷键行为不变。
@@ -66,7 +72,7 @@ https://cdn.jsdelivr.net/gh/Suqianqiana/dsh-float-islands@main/market/index.json
 每个 Release 都附带打包好的 tar.gz，可以直接当安装目标：
 
 ```bash
-dsh --profile web plugin add https://github.com/Suqianqiana/dsh-float-islands/releases/download/v1.4.4/dsh-float-islands-1.4.4.tgz
+dsh --profile web plugin add https://github.com/Suqianqiana/dsh-float-islands/releases/download/v1.4.5/dsh-float-islands-1.4.5.tgz
 ```
 
 > 修改 `client.js` 后刷新页面即可；修改 `package.json` 里的 `dsh.client` 声明需要完全重启 DSH。
@@ -78,7 +84,8 @@ dsh --profile web plugin add https://github.com/Suqianqiana/dsh-float-islands/re
 | 启用浮岛栏 | 开 | 关闭后恢复原生界面，浮岛不渲染 |
 | 吸附到左侧栏 | 开 | 吸附后是固定竖栏；关掉变可拖动的浮岛 |
 | 隐藏已迁移的原生入口 | **关**（新装）/ 沿用旧值 | 开启后，勾选的入口从原生侧栏消失；这是可选行为，不会默认替你改界面 |
-| 毛玻璃效果 | 开 | 壁纸引擎启用时自动切到更轻的玻璃层 |
+| 毛玻璃效果 | 开 | 壁纸引擎启用时自动切到更轻的玻璃层；没开壁纸时浮岛直接采用系统侧栏底色 |
+| 浮岛阴影 | **关** | 给浮岛加投影。关掉（默认）就是和系统侧栏一样的平铺面；想要"浮在内容上"的卡片感再打开 |
 | 跟随左侧栏液态玻璃 | 开 | 壁纸引擎开「左侧栏液态玻璃」时，浮岛套用同一张配方并实时跟随 |
 | 吸附时直角 | 开 | 吸附态右侧上下两角为直角；关闭恢复 18px 圆角 |
 | 吸附时显示描边 | **关** | 需要时给吸附态加回 1px 描边；默认贴边无缝 |
@@ -112,6 +119,9 @@ dsh --profile web plugin add https://github.com/Suqianqiana/dsh-float-islands/re
 **液态玻璃没生效？**
 先确认壁纸引擎的「左侧栏液态玻璃」是开的（那一项默认关），再确认本插件设置里的「跟随左侧栏液态玻璃」没被关掉。
 
+**浮岛和系统侧栏颜色不一样 / 浮岛上有影子？**
+1.4.5 起默认就是一致的：不开壁纸时浮岛直接读系统侧栏的底色，阴影开关默认关闭。若仍有差异，确认「浮岛阴影」是关的；开了壁纸引擎时浮岛会跟随壁纸的玻璃配方，那时两边颜色取决于壁纸引擎自己的设置。
+
 **浮岛上面多出一条空白？**
 那是 1.3.x 的顶栏预留 bug，1.4.0 已修：浏览器端/全屏从 0 开始。
 
@@ -126,7 +136,7 @@ dsh --profile web plugin add https://github.com/Suqianqiana/dsh-float-islands/re
 ```bash
 npm install
 npm run check   # node --check 三个入口文件
-npm test        # jsdom 回归套件（33 个用例）
+npm test        # jsdom 回归套件（54 个用例）
 ```
 
 测试用仿真宿主壳加载真实 `client.js` 渲染浮岛与设置页，覆盖入口扫描、注册表兜底、空扫描保护、偏好迁移、i18n、侧栏底部空带、隐藏属性抗重渲染、液态玻璃跟随与吸附三个开关。

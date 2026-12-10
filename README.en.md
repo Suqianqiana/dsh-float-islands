@@ -10,6 +10,11 @@ Collect every left-sidebar entry of DeepSeek Harness into one draggable glass is
   <img src="docs/preview-float-2col.jpg" width="49%" alt="Floating mode: two columns">
   <img src="docs/preview-float-row.jpg" width="49%" alt="Floating mode: everything in one row">
 </p>
+<p align="center">
+  <img src="docs/preview-native-light.jpg" width="49%" alt="No wallpaper, light theme: same fill as the native sidebar, no shadow">
+  <img src="docs/preview-native-dark.jpg" width="49%" alt="No wallpaper, dark theme: same fill as the native sidebar, no shadow">
+</p>
+<p align="center"><sub>With no wallpaper engine (1.4.5): the island takes the sidebar's own fill and ships without a shadow, so both read as one flat surface</sub></p>
 
 <p align="center"><sub>Real DSH web client (empty session, native entries collapsed, glass following the wallpaper engine)<br>top-left docked rail · top-right one column · bottom-left two columns · bottom-right one row</sub></p>
 
@@ -29,6 +34,7 @@ Collect every left-sidebar entry of DeepSeek Harness into one draggable glass is
 - 🧭 **Every entry**: panels come from the `sidebar.panellist` registry; footer actions, knowledge base, workspaces, account and settings come from a scan of the native buttons. A panel unpinned into the native "More" menu — or a sidebar collapsed into its rail — still appears in the island.
 - 🖱 **Drag and resize**: drag the ⠿ grip to move; drag the right edge to go from 1 column to a single row.
 - 🎨 **Wallpaper friendly**: translucent glass built from DSH theme tokens, with a lighter layer when a wallpaper engine or skin is detected. It never paints an opaque canvas.
+- 🪞 **Same colour as the sidebar** (1.4.5): with no wallpaper engine there is nothing to show through, so instead of guessing with a translucent mix the island reads the fill the app's own left column actually paints and uses it flat — pixel-identical in light and dark, every skin, and no stray drop shadow (the shadow is a switch, off by default).
 - ⚙️ **Settings page**: entry migration, optional hiding of native entries, icon size, column count, side, position reset.
 - 🌐 **English and Chinese**, following the DSH language.
 - 🧩 **Host behaviour preserved**: clicks are delegated to the real button, so the host's tracking, popups and shortcuts keep working.
@@ -52,7 +58,8 @@ Collect every left-sidebar entry of DeepSeek Harness into one draggable glass is
 | Enable Float Islands | On | Off restores the native interface |
 | Dock to the left rail | On | On is a fixed rail; off is a draggable island |
 | Hide migrated native entries | **Off** on a fresh install | Opt-in: hides the ticked entries from the native sidebar |
-| Frosted glass | On | Lighter glass layer while a wallpaper engine is active |
+| Frosted glass | On | Lighter glass layer while a wallpaper engine is active; with no wallpaper the island takes the sidebar's own fill |
+| Island shadow | **Off** | Drops a shadow under the island. Off (default) keeps it flat like the native sidebar; turn it on for a card floating over content |
 | Show entry names | On | Off shows icons only, names on hover |
 | Side / edge offset | Left / 268 px | Where the island starts |
 | Icon size | Medium | Small / medium / large |
@@ -91,7 +98,7 @@ No full scans during streaming: the scanner watches the sidebar subtree only, an
 ```bash
 npm install
 npm run check   # node --check on the three entry files
-npm test        # jsdom regression suite (17 cases)
+npm test        # jsdom regression suite (54 cases)
 ```
 
 The suite loads the real `client.js` against a mock DSH shell and renders both the island and the settings page.

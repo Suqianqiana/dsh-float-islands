@@ -14,7 +14,17 @@ test('a schema-15 profile keeps its layout and never sees the first-run row', as
   assert.equal(app.prefs()._v, 15);
   app.settingsHost.querySelector('input[aria-label="显示入口名称"]').click();
   await app.settle(80);
-  assert.equal(app.prefs()._v, 16, 'the first write stores the upgraded schema');
+  assert.equal(app.prefs()._v, 17, 'the first write stores the upgraded schema');
+});
+
+test('a schema-16 profile gains the shadow switch switched off (1.4.5)', async (t) => {
+  const host = await createHost(sidebarHtml());
+  const app = await mount(host, { prefs: { _v: 16, size: 'lg', cols: 2, dockBorder: true } });
+  t.after(() => app.teardown());
+  const root = app.islandHost.querySelector('.fi-root');
+  assert.ok(root.className.includes('fi-lg'), 'the layout survives the upgrade');
+  assert.ok(root.className.includes('fi-dock-border'), 'the outline choice survives too');
+  assert.ok(!root.className.includes('fi-shadow'), 'nobody had the shadow before, so it lands off');
 });
 
 test('a schema-15 profile that never stored hideMigrated defaults to hiding', async (t) => {

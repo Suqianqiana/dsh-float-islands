@@ -62,7 +62,9 @@ window.__ModuleLoader__.load({
         hideMigrated: '隐藏已迁移的原生入口',
         hideMigratedHint: '选中的入口进浮岛后从原生侧栏隐藏；未选中的保留',
         glass: '毛玻璃效果',
-        glassHint: '壁纸引擎启用时自动使用更轻的玻璃层',
+        glassHint: '壁纸引擎启用时自动使用更轻的玻璃层；未启用壁纸时浮岛直接采用系统侧栏的底色（与原生侧栏同色）',
+        shadow: '浮岛阴影',
+        shadowHint: '给浮岛加投影。默认关闭：不投影时浮岛与系统侧栏一样是平铺面，浅色主题下不会像浮在界面上的卡片',
         followWeGlass: '跟随左侧栏液态玻璃',
         followWeGlassHint: '壁纸引擎打开「左侧栏液态玻璃」时，浮岛套用同一张配方（底色 / 釉光 / 霜 / 边框），拖动它的滑杆浮岛同步变化',
         dockSquare: '吸附时直角',
@@ -119,7 +121,9 @@ window.__ModuleLoader__.load({
         hideMigrated: 'Hide migrated native entries',
         hideMigratedHint: 'Migrated entries disappear from the native sidebar; unticked ones stay',
         glass: 'Frosted glass',
-        glassHint: 'Uses the lighter glass layer while a wallpaper engine is active',
+        glassHint: 'Uses the lighter glass layer while a wallpaper engine is active. With no wallpaper the island takes the sidebar\'s own fill instead, so both read as one surface',
+        shadow: 'Island shadow',
+        shadowHint: 'Drops a shadow under the island. Off by default: without it the island stays flat like the native sidebar instead of reading as a card floating on top of the light theme',
         followWeGlass: 'Follow the sidebar liquid glass',
         followWeGlassHint: 'When the wallpaper engine turns on "Left sidebar liquid glass", the island reuses the same recipe (tint / sheen / frost / border) and follows its sliders live',
         dockSquare: 'Square corners when docked',
@@ -176,7 +180,7 @@ window.__ModuleLoader__.load({
 
     // ---------- preferences ----------
     const DEFAULTS = {
-      _v: 16,                // schema version; see MIGRATIONS below
+      _v: 17,                // schema version; see MIGRATIONS below
       cols: 1,               // island layout columns: 1..N (N = all in one row)
       pos: null,             // {x,y} from dragging in float mode
       enabled: true,
@@ -189,6 +193,11 @@ window.__ModuleLoader__.load({
       // page or the first-run row), never a surprise on first launch.
       hideMigrated: false,
       glass: true,
+      // Drop shadow. Off by default (1.4.5): with no wallpaper there is nothing
+      // behind the island to lift it off, and in the light theme the old
+      // unconditional shadow made the island read as a card floating on top of
+      // the chrome. Opt in from the settings page.
+      shadow: false,
       // Follow the wallpaper engine's "left sidebar liquid glass" recipe.
       followWeGlass: true,
       // Docked island: square right-hand corners by default; turn off to keep
@@ -219,6 +228,13 @@ window.__ModuleLoader__.load({
         // them as onboarded so the first-run row never appears.
         hideMigrated: p.hideMigrated === undefined ? true : p.hideMigrated,
         onboarded: true,
+      }),
+      16: (p) => ({
+        ...p,
+        _v: 17,
+        // 1.4.5 made the drop shadow opt-in. Nobody had the switch before, so
+        // the upgrade lands on "off" — the flat look the native chrome has.
+        shadow: p.shadow === undefined ? false : p.shadow,
       }),
     };
     function upgradePrefs(parsed) {
@@ -339,13 +355,151 @@ window.__ModuleLoader__.load({
       return active;
     }
 
+    // ---------- native surface sampling (1.4.5) ----------
+    // The app's left column is painted by the theme package: the specific
+    // --dsw-specific-sidebar-fill token is repainted by every skin and the
+    // generic bg-layer tokens differ between light and dark, so a hardcoded
+    // colour can never be right. Instead we read what the column actually
+    // resolves to: the element chain tells us what shows *through* it (the
+    // frame's bg-base) and the largest painting wrapper inside it is the column
+    // surface itself ([class*="_sidebarCol"] paints the fill on the real shell,
+    // the <aside> stays transparent). The two are composited into one opaque
+    // rgb — what the eye sees, whichever theme or skin is in play.
+    const parseCssColor = (value) => {
+      if (typeof value !== 'string') return null;
+      const m = value.match(/^rgba?\(([^)]+)\)$/i);
+      if (!m) return null;
+      const parts = m[1].split(/[\s,/]+/).filter((x) => x !== '');
+      if (parts.length < 3) return null;
+      const nums = parts.map((p) => parseFloat(p));
+      if (!nums.slice(0, 3).every((n) => Number.isFinite(n))) return null;
+      const a = nums.length > 3 && Number.isFinite(nums[3]) ? nums[3] : 1;
+      return { r: nums[0], g: nums[1], b: nums[2], a };
+    };
+    const blendOver = (c, under) => ({
+      r: c.r * c.a + under.r * (1 - c.a),
+      g: c.g * c.a + under.g * (1 - c.a),
+      b: c.b * c.a + under.b * (1 - c.a),
+      a: 1,
+    });
+    const cssColorOf = (el) => {
+      if (!el) return null;
+      try { return parseCssColor(getComputedStyle(el).backgroundColor); } catch (e) { return null; }
+    };
+    const painted = (c) => !!c && c.a > 0.004;
+    function sampleSidebarSurface() {
+      if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') return '';
+      const col = document.querySelector('[data-slot="sidebar"]');
+      if (!col) return '';
+      // 1. What shows through a translucent column: its own element chain up to
+      //    the frame and <html> (bg-base in the real shell).
+      const layers = []; // innermost first
+      for (let el = col; el; el = el.parentElement) {
+        const c = cssColorOf(el);
+        if (painted(c)) layers.push(c);
+      }
+      let base = layers.length ? { ...layers[layers.length - 1], a: 1 } : { r: 255, g: 255, b: 255, a: 1 };
+      for (let i = layers.length - 2; i >= 0; i--) base = blendOver(layers[i], base);
+      // 2. The app paints the column surface on an inner wrapper
+      //    ([class*="_sidebarCol"], background: --dsw-specific-sidebar-fill),
+      //    NOT on the <aside> we just walked — so scan inside it and take the
+      //    large painting element. Largest area wins so a hovered row can never
+      //    become the island's colour.
+      let best = null;
+      let colArea = 0;
+      try {
+        const cr = col.getBoundingClientRect();
+        colArea = Math.max(0, cr.width) * Math.max(0, cr.height);
+      } catch (e) { colArea = 0; }
+      const nodes = col.querySelectorAll('*');
+      for (let i = 0; i < nodes.length && i < 160; i++) {
+        const el = nodes[i];
+        const c = cssColorOf(el);
+        if (!painted(c)) continue;
+        let area = 0;
+        try {
+          const r = el.getBoundingClientRect();
+          area = Math.max(0, r.width) * Math.max(0, r.height);
+        } catch (e) { area = 0; }
+        if (!best || area > best.area) best = { c, area };
+      }
+      // A descendant only counts as the column surface when it measurably spans
+      // the column: without layout (no rects) we cannot tell a full-column
+      // wrapper from a button, so we never guess from geometry-free paint.
+      const adopted = colArea > 0 && best && best.area >= colArea * 0.5;
+      if (adopted) {
+        base = blendOver(best.c, base);
+      } else if (!best) {
+        // Skins that paint the column with a gradient leave background-color
+        // transparent; the sidebar fill token still names the surface.
+        try {
+          const fill = parseCssColor(getComputedStyle(col).getPropertyValue('--dsw-specific-sidebar-fill').trim());
+          if (fill) base = blendOver(fill, base);
+        } catch (e) { /* no such token */ }
+      }
+      return 'rgb(' + Math.round(base.r) + ', ' + Math.round(base.g) + ', ' + Math.round(base.b) + ')';
+    }
+    // Publishes the sampled colour as --fi-surface on <html> and keeps it fresh
+    // when the theme or skin flips. 'marker' re-runs the sample whenever the
+    // entry list changes: the column is often painted after the island's first
+    // render, so a one-shot read at mount would come back empty.
+    function useNativeSurface(enabled, marker) {
+      useEffect(() => {
+        if (!enabled) return;
+        const root = document.documentElement;
+        let frame = 0;
+        const apply = () => {
+          frame = 0;
+          const color = sampleSidebarSurface();
+          if (color) root.style.setProperty('--fi-surface', color);
+          else root.style.removeProperty('--fi-surface');
+        };
+        const queue = () => {
+          if (frame) return;
+          frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(apply) : setTimeout(apply, 0);
+        };
+        apply();
+        // One late pass: the column may mount after us. A permanent observer on
+        // the whole document would fire on every streamed chat token.
+        const late = setTimeout(apply, 1200);
+        let mo = null;
+        if (typeof MutationObserver === 'function') {
+          mo = new MutationObserver(queue);
+          const filter = { attributes: true, attributeFilter: ['data-ds-dark-theme', 'data-theme', 'data-dsh-skin', 'class'] };
+          mo.observe(document.documentElement, filter);
+          if (document.body) mo.observe(document.body, filter);
+          const col = document.querySelector('[data-slot="sidebar"]');
+          if (col) mo.observe(col, { attributes: true, attributeFilter: ['class', 'style'] });
+        }
+        return () => {
+          clearTimeout(late);
+          if (frame) {
+            if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame);
+            else clearTimeout(frame);
+          }
+          if (mo) mo.disconnect();
+          root.style.removeProperty('--fi-surface');
+        };
+      }, [enabled, marker]);
+    }
+
     // ---------- styles ----------
     const CSS = `
 /* Float Islands — scoped. Never paints an opaque canvas. */
 @keyframes fi-pop { from { transform: translateY(6px) scale(.96); opacity: 0 } to { transform: none; opacity: 1 } }
 .fi-root {
   --fi-blur: 18px;
-  --fi-bg: color-mix(in srgb, var(--dsw-alias-bg-overlay, rgba(30,32,38,.85)) 72%, transparent);
+  /* Two surface recipes. "Frost" is the wallpaper-engine look: there is a
+     wallpaper underneath, so a translucent blur is what reveals it. "Native"
+     is the default when no wallpaper engine is painting the page — a frost
+     there only made the island a *different* shade from the app's own left
+     column (in the dark theme the 72% overlay mix landed visibly lighter and
+     greyer). --fi-surface is written at runtime from the colour that column
+     actually resolves to, so light, dark and every skin match without us
+     hardcoding a token. */
+  --fi-frost-bg: color-mix(in srgb, var(--dsw-alias-bg-overlay, rgba(30,32,38,.85)) 72%, transparent);
+  --fi-native-bg: var(--fi-surface, var(--dsw-alias-bg-layer-2, rgba(30,32,38,.92)));
+  --fi-bg: var(--fi-frost-bg);
   --fi-border: var(--dsw-alias-border-l1, rgba(255,255,255,.12));
   --fi-fg: var(--dsw-alias-label-primary, #e8e8ea);
   --fi-fg2: var(--dsw-alias-label-secondary, #9aa0a6);
@@ -365,13 +519,21 @@ window.__ModuleLoader__.load({
      the duration of the gesture and use compositor-friendly transforms. */
   padding: 10px 8px; border-radius: 20px;
   background: var(--fi-bg); border: 1px solid var(--fi-border);
-  box-shadow: 0 10px 34px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.07);
+  /* Flat by default (1.4.5). The native chrome carries no drop shadows, and in
+     the light theme the old unconditional shadow read as a floating card on
+     top of the sidebar. Opt in with the 阴影 / Island shadow switch. */
+  box-shadow: none;
   backdrop-filter: blur(var(--fi-blur)) saturate(140%);
   -webkit-backdrop-filter: blur(var(--fi-blur)) saturate(140%);
   animation: fi-pop .22s ease-out;
   color: var(--fi-fg); font-family: inherit; user-select: none;
 }
 .fi-root::-webkit-scrollbar { display: none; }
+/* Opt-in drop shadow (1.4.5). Off by default so the island reads as part of
+   the chrome in both themes; turn it on for a card floating over content. */
+.fi-root.fi-shadow {
+  box-shadow: 0 10px 34px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.07);
+}
 /* Dragging: position is driven by --fi-dx / --fi-dy custom properties, which
    React's style diffing never touches — a re-render mid-drag therefore cannot
    clobber the live position (that caused the "snap back then catch up" judder).
@@ -394,6 +556,16 @@ window.__ModuleLoader__.load({
 .fi-root.fi-resize-gesture { transition: none !important; }
 body.fi-dragging-body { user-select: none !important; }
 .fi-root.fi-solid { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--dsw-alias-bg-layer-1, #1e1e22); }
+/* ── Native surface match (1.4.5) ───────────────────────────────────────────
+   Applied whenever no wallpaper engine is active. The island paints the very
+   colour the app's own left column paints (sampled at runtime into
+   --fi-surface) and drops the frost, so dock + sidebar read as one surface in
+   light and dark alike. Higher specificity than the base rule, lower than the
+   wallpaper-engine recipe — and the two are mutually exclusive by design. */
+.fi-root.fi-native {
+  background: var(--fi-native-bg);
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
 /* ── Wallpaper-engine liquid glass (1.4.0) ───────────────────────────────────
    The engine paints its "left sidebar liquid glass" from a recipe it publishes
    as custom properties on the root. When that switch is on we paint the island
@@ -1160,6 +1332,12 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
         // Following the sidebar recipe keeps the frost alive even though a
         // wallpaper is active — that is the whole point of the feature.
         const followWeGlass = !!(prefs.enabled && prefs.followWeGlass && weGlass);
+        // With no wallpaper engine active there is nothing behind the island to
+        // show through, so the frost could only make it a different shade from
+        // the app's own column. In that case the island paints the column's own
+        // fill, flat (see .fi-root.fi-native).
+        const nativeSurface = !wallpaper;
+        useNativeSurface(nativeSurface, entries.length);
         const [activeId, setActiveId] = useState(null);
         const rootRef = useRef(null);
         const tipRef = useRef(null);
@@ -1905,7 +2083,9 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
           ref: rootRef,
           className: `fi-root fi-${prefs.size}` + (docked ? ' fi-docked' : '') +
             (prefs.position === 'right' && !docked ? ' fi-right' : '') +
-            (prefs.glass && (!wallpaper || followWeGlass) ? '' : ' fi-solid') + (followWeGlass ? ' fi-follow-we' : '') + (docked && prefs.dockSquare ? ' fi-square' : '') + (docked && prefs.dockBorder ? ' fi-dock-border' : ''),
+            (nativeSurface ? ' fi-native' : (prefs.glass && (!wallpaper || followWeGlass) ? '' : ' fi-solid')) +
+            (followWeGlass ? ' fi-follow-we' : '') + (prefs.shadow ? ' fi-shadow' : '') +
+            (docked && prefs.dockSquare ? ' fi-square' : '') + (docked && prefs.dockBorder ? ' fi-dock-border' : ''),
           style: { ...posStyle, '--fi-cols': String(Math.min(Math.max(1, prefs.cols || 1), Math.max(1, migrated.length))) },
           'data-float-islands': 'root',
         },
@@ -2008,6 +2188,7 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
         sw('hideMigrated', tr('hideMigrated'), tr('hideMigratedHint')),
         sw('glass', tr('glass'), tr('glassHint')),
         sw('followWeGlass', tr('followWeGlass'), tr('followWeGlassHint')),
+        sw('shadow', tr('shadow'), tr('shadowHint')),
         sw('dockSquare', tr('dockSquare'), tr('dockSquareHint')),
         sw('dockBorder', tr('dockBorder'), tr('dockBorderHint')),
         sw('showLabels', tr('showLabels'), tr('showLabelsHint')),

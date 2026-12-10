@@ -14,6 +14,42 @@
     --dsw-alias-label-secondary: #9a9aa3;
     --dsw-alias-brand-primary: #4f7cff;
   }
+  /* ---- light theme (?theme=light) -------------------------------------
+     Mirrors a light DSH shell: the column is a pale grey (#f4f4f6) and the
+     conversation surface is white. This is the combination the 1.4.5 fix is
+     about — before it the island painted a frosted overlay grey with a drop
+     shadow, so it read as a card floating on top of the sidebar. */
+  body.fi-light {
+    --dsw-alias-bg-layer-1: #ffffff;
+    --dsw-alias-bg-layer-2: #f7f7f9;
+    --dsw-alias-bg-overlay: #ffffff;
+    --dsw-alias-border-l1: #e2e2e7;
+    --dsw-alias-border-l2: #d8d8de;
+    --dsw-alias-label-primary: #1f1f24;
+    --dsw-alias-label-secondary: #6b6b75;
+    background: #ffffff; color: #1f1f24;
+  }
+  body.fi-light .titlebar { background: #f7f7f9; border-bottom-color: #e6e6ea; color: #6b6b75; }
+  body.fi-light .sidebar { border-right-color: #e6e6ea; }
+  body.fi-light .sidebarCol { background: #f4f4f6; }
+  body.fi-light .brand { color: #2f2f36; }
+  body.fi-light .panelEntry button,
+  body.fi-light .footArea button,
+  body.fi-light .settingsArea button { color: #3f3f46; }
+  body.fi-light .panelEntry button:hover { background: #eaeaee; }
+  body.fi-light .panelEntry.active button { background: #e6e6ec; color: #15151a; }
+  body.fi-light .regionRow { color: #55555e; }
+  body.fi-light .regionRow.active { background: #eaeaee; color: #15151a; }
+  body.fi-light .costCard { border-color: #e2e2e7; color: #7a7a84; }
+  body.fi-light .account { border-top-color: #e6e6ea; }
+  body.fi-light .main { background: #ffffff; }
+  body.fi-light .topbar { border-bottom-color: #eaeaee; color: #6b6b75; }
+  body.fi-light .topbar .pill { border-color: #e4e4e8; }
+  body.fi-light .msg .who { background: #e8e8ec; }
+  body.fi-light .msg .text { color: #26262b; }
+  body.fi-light .msg .text code { background: #f2f2f5; border-color: #e4e4e8; }
+  body.fi-light .card { border-color: #e6e6ea; background: #fbfbfc; color: #55555e; }
+  body.fi-light .composer .box { background: #f7f7f9; border-color: #e4e4e8; color: #8a8a94; }
   * { box-sizing: border-box; }
   html, body { height: 100%; overflow: hidden; }
   body {
@@ -29,8 +65,12 @@
   .frame { display: flex; height: calc(100vh - 36px); }
 
   /* ---------- sidebar ---------- */
-  .sidebar {
-    width: 248px; flex: none; background: #1b1b1f; border-right: 1px solid #26262b;
+  /* Mirrors the real shell: the <aside> is transparent and the column surface
+     is painted on the inner wrapper (.pI_x6G_sidebarCol) — which is the element
+     the island samples in 1.4.5. */
+  .sidebar { width: 248px; flex: none; border-right: 1px solid #26262b; padding: 0; }
+  .sidebarCol {
+    height: 100%; background: #1b1b1f;
     display: flex; flex-direction: column; gap: 4px; padding: 10px 10px 12px;
   }
   .brand { display: flex; align-items: center; gap: 8px; padding: 6px 8px 10px; color: #d9d9e0; }
@@ -96,6 +136,7 @@
 </div>
 <div data-slot="root"><div class="pI_x6G_frame frame">
   <aside data-slot="sidebar" class="sidebar">
+   <div class="pI_x6G_sidebarCol sidebarCol">
     <div class="brand">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 12c3-4 6-6 8-6s5 2 8 6c-3 4-6 6-8 6s-5-2-8-6z"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>
       <div><b>DeepSeek Harness</b><br><span>0.2.2-rc.5</span></div>
@@ -145,6 +186,7 @@
         </button>
       </div>
     </div>
+   </div>
   </aside>
 
   <main class="main">
@@ -183,10 +225,16 @@
     const params = new URLSearchParams(location.search);
     const mode = params.get('mode') || 'docked';
     const lang = params.get('lang') || 'zh';
+    // ?theme=light renders the light shell; ?cols=N pre-arranges the floating
+    // island into N columns (the maximum puts everything in one row).
+    const theme = params.get('theme') || 'dark';
+    const cols = Math.max(1, Number(params.get('cols') || 1));
+    if (theme === 'light') document.body.classList.add('fi-light');
     const prefs = {
-      _v: 16, cols: 1, pos: mode === 'float' ? { x: 276, y: 302 } : null, enabled: true,
+      _v: 17, cols, pos: mode === 'float' ? { x: 276, y: 302 } : null, enabled: true,
       dockMode: mode === 'float' ? 'float' : 'docked',
-      migrated: null, hideMigrated: true, glass: true, position: 'left', offset: 268,
+      migrated: null, hideMigrated: true, glass: true,
+      shadow: params.get('shadow') === '1', position: 'left', offset: 268,
       order: [], hidden: [], size: 'md', showLabels: true, onboarded: true,
     };
     localStorage.setItem('dsh-float-islands:prefs', JSON.stringify(prefs));

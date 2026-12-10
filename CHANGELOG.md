@@ -2,6 +2,34 @@
 
 All notable changes to Float Islands. The format follows Keep a Changelog and the project uses SemVer.
 
+## [1.4.5] — 2026-12-11
+
+### Fixed
+
+- **Without a wallpaper engine the island was a different colour from the native sidebar — in both themes.** The island painted `--dsw-alias-bg-overlay` at 72% with `blur(18px) saturate(140%)` behind it. With nothing to show through, that mix only produced a *different* grey from the app's own column. Measured in the preview shell with the dock sitting next to the native column:
+  - dark theme: dock `#24242b` (36,36,43) against the column's `#1b1b1f` (27,27,31) — visibly lighter, and cooler;
+  - light theme: dock `#ffffff` against the column's `#f4f4f6` (244,244,246).
+  The island now paints the colour that column actually resolves to, flat: the frame's `bg-base` composited with the largest surface wrapper inside the column (the real shell paints its fill on `[class*="_sidebarCol"]`, not on the `<aside>`, so an ancestor walk alone would have handed back the frame colour). Both themes now sample to `rgb(27, 27, 31)` / `rgb(244, 244, 246)` — byte-identical to the column, and the boundary between dock and sidebar is a single flat tone.
+- **The drop shadow that made the island look like a card floating on top of the chrome.** It was unconditional (`0 10px 34px rgba(0,0,0,.28)` plus a 1px inset sheen). In the light theme it was very visible: the sampled pixels next to the dock went 211,211,212 → 241,241,243 over ~28px of spilled shadow.
+
+### Added
+
+- **Island shadow switch** (`shadow`, default **off**) in the settings page, right below the liquid-glass rows. Off is the flat, native look; turn it on for a card lifted off the content. Nobody had the switch before, so the 16 → 17 migration lands everyone on "off".
+- `docs/preview-native-dark.jpg` and `docs/preview-native-light.jpg`: the no-wallpaper look in both themes, which the README never showed before.
+
+### Changed
+
+- **The frosted recipe is now wallpaper-only.** With no wallpaper engine active the island skips the frost entirely (no `backdrop-filter`, no translucent mix) and paints the native column surface. With a wallpaper engine, nothing changes: `fi-follow-we` still follows its recipe and `fi-solid` is still the opaque fallback.
+- The 毛玻璃效果 / Frosted glass setting description now says it applies when a wallpaper engine is active.
+- `schemas`: preferences `_v` 16 → 17 (16 → 17 migration keeps every existing field and adds `shadow: false`).
+
+### Notes
+
+- The colour is sampled at runtime (`--fi-surface` on `<html>`) rather than hardcoded, so light, dark and every skin follow automatically; `--dsw-specific-sidebar-fill` is repainted by skins, so consuming it directly is not reliable (see HANDOFF §16).
+- A descendant is only accepted as the column surface when it measurably spans at least half the column — otherwise a hovered row or a button would win the vote, and jsdom (no layout) never guesses at all.
+- Preview shell gained `?theme=light`, `?cols=N` and `?shadow=1`, and now mirrors the host by painting the column on an inner `.pI_x6G_sidebarCol` wrapper.
+- 54 tests pass (7 new: flat native match, translucent compositing, inner-wrapper precedence, wallpaper keeps the frost, shadow off by default, shadow switch, settings row; plus the 16 → 17 migration case).
+
 ## [1.4.4] — 2026-12-03
 
 ### Fixed
