@@ -69,12 +69,12 @@
       },
       "versions": [
         {
-          "version": "1.4.4",
-          "publishTimestamp": 1796236687,
+          "version": "1.4.5",
+          "publishTimestamp": 1796940406,
           "source": {
             "type": "git",
             "url": "https://github.com/Suqianqiana/dsh-float-islands.git",
-            "commit": "861281eb3d0265d4725a7043002e0e9e8edc9967"
+            "commit": "59c346b107b7adc26be9bb2462fa67c0e8483134"
           },
           "engines": {
             "dsh": ">=0.2.2-rc.5"
