@@ -31,7 +31,8 @@ Collect every left-sidebar entry of DeepSeek Harness into one draggable glass is
 ## Features
 
 - 🏝 **Two shapes**: a draggable floating island, or a fixed rail docked left of the sidebar.
-- 🧭 **Every entry**: panels come from the `sidebar.panellist` registry; footer actions, knowledge base, workspaces, account and settings come from a scan of the native buttons. A panel unpinned into the native "More" menu — or a sidebar collapsed into its rail — still appears in the island.
+- 🧭 **Every entry**: panels come from the `sidebar.panellist` registry; footer actions, knowledge base, workspaces, account, settings and the new-session row come from a scan of the native buttons. A panel unpinned into the native "More" menu — or a sidebar collapsed into its rail — still appears in the island.
+- 📦 **Collect-by-default** (1.5.0): a fresh install moves every scanned entry into the island and hides its native row (settings, new session and the account menu included). Footer widgets from the cost-meter plugin (`dsh-cost-meter` — cost icons, model-cost expanders, Today/History tabs) are recognised and never treated as entries, never collected and never hidden; they stay in the native footer.
 - 🖱 **Drag and resize**: drag the ⠿ grip to move; drag the right edge to go from 1 column to a single row.
 - 🎨 **Wallpaper friendly**: translucent glass built from DSH theme tokens, with a lighter layer when a wallpaper engine or skin is detected. It never paints an opaque canvas.
 - 🪞 **Same colour as the sidebar** (1.4.5): with no wallpaper engine there is nothing to show through, so instead of guessing with a translucent mix the island reads the fill the app's own left column actually paints and uses it flat — pixel-identical in light and dark, every skin, and no stray drop shadow (the shadow is a switch, off by default).
@@ -57,7 +58,7 @@ Collect every left-sidebar entry of DeepSeek Harness into one draggable glass is
 | --- | --- | --- |
 | Enable Float Islands | On | Off restores the native interface |
 | Dock to the left rail | On | On is a fixed rail; off is a draggable island |
-| Hide migrated native entries | **Off** on a fresh install | Opt-in: hides the ticked entries from the native sidebar |
+| Hide migrated native entries | **On** | By default the migrated entries leave the native sidebar and the island is the only entry rail; turn it off to keep both |
 | Frosted glass | On | Lighter glass layer while a wallpaper engine is active; with no wallpaper the island takes the sidebar's own fill |
 | Island shadow | **Off** | Drops a shadow under the island. Off (default) keeps it flat like the native sidebar; turn it on for a card floating over content |
 | Show entry names | On | Off shows icons only, names on hover |
@@ -65,11 +66,12 @@ Collect every left-sidebar entry of DeepSeek Harness into one draggable glass is
 | Icon size | Medium | Small / medium / large |
 | Island columns | 1 | 1 is a vertical strip, the maximum puts everything in one row |
 | Island position | — | Saved drag position; "Reset position" brings it back |
-| Entry migration | Everything except new session and account | Tick what moves into the island, then click "Save migration" |
+| Entry migration | Every entry | Tick what moves into the island. Everything is selected by default (settings, new session and the account menu included); cost-meter footer widgets are not entries and never appear here |
 
 ## Compatibility
 
-- Tested on DSH 0.2.2-rc.5; `engines.dsh` is declared as `>=0.2.2-rc.5`.
+- Available from DSH 0.2.2-rc.5; `engines.dsh` is declared as `>=0.2.2-rc.5` (the DSH compatibility check admits 0.3.0-rc.2 and later prereleases). Compared the kernel UI packages of 0.3.0-rc.2 and 0.3.0-rc.4: the sidebar, layout and slot contracts are unchanged, so no extra migration is needed.
+- With a desktop title bar the docked island starts below it: the third-party Tauri shell pushes the frame down, while the official Electron desktop pads the frame itself (`html[data-windows-titlebar]`). Both are measured from the real content top; a plain browser or fullscreen shell with no title bar starts at 0.
 - The panel channel uses `ctx.slots.entriesOfSlot` and `ctx.layout.selectPanel`. When a host lacks either, the plugin degrades to pure DOM scanning and behaves like 1.2.x.
 - Coexists with wallpaper engines, skin switchers and other right-sidebar plugins: it only reads the sidebar DOM and only changes visibility inside it.
 
@@ -98,7 +100,7 @@ No full scans during streaming: the scanner watches the sidebar subtree only, an
 ```bash
 npm install
 npm run check   # node --check on the three entry files
-npm test        # jsdom regression suite (54 cases)
+npm test        # jsdom regression suite (58 cases)
 ```
 
 The suite loads the real `client.js` against a mock DSH shell and renders both the island and the settings page.

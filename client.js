@@ -1,5 +1,5 @@
 /**
- * Float Islands — client half.  (V1.4.4)
+ * Float Islands — client half.  (V1.5.0)
  *
  * Design:
  *  - Two entry sources merged by label:
@@ -20,7 +20,9 @@
  *  - Wallpaper friendly: translucent glass, never paints an opaque canvas.
  *  - Bilingual: runtime copy lives in one dictionary registered with
  *    ctx.locale (zh/en); the package locales only carry store metadata.
- *  - Additive by default: a fresh install never hides the host's navigation.
+ *  - Collect-by-default: every native entry moves into the island and the
+ *    native sidebar rows are hidden, except plugin widgets such as the
+ *    cost-meter footer controls, which stay in the native sidebar untouched.
  */
 window.__ModuleLoader__.load({
   id: 'dsh-float-islands',
@@ -88,10 +90,6 @@ window.__ModuleLoader__.load({
         colsHint: '拖动浮岛右侧边框可快速切换；1 列为竖排，最大为全部一行',
         cancel: '取消',
         saveMigration: '保存入口迁移',
-        onboardTitle: '首次使用',
-        onboardHint: '默认不隐藏原生入口，浮岛与原生侧栏并存。觉得顺手后再一键收起。',
-        onboardAction: '收起原生入口',
-        onboardLater: '以后再说',
         reorderHint: '排序：长按浮岛里的图标不松手，再拖到想要的位置即可',
         entryTipHint: '长按拖动可调整顺序',
         reorderReset: '恢复默认顺序',
@@ -147,10 +145,6 @@ window.__ModuleLoader__.load({
         colsHint: 'Drag the right edge to change it; 1 column is a vertical strip, the maximum puts everything in one row',
         cancel: 'Cancel',
         saveMigration: 'Save migration',
-        onboardTitle: 'First run',
-        onboardHint: 'The native sidebar is left untouched by default, so both stay usable. Collapse it in one click once the island feels right.',
-        onboardAction: 'Hide native entries',
-        onboardLater: 'Later',
         reorderHint: 'Order: press and hold a tile, then drag it to the slot you want',
         entryTipHint: 'Press and hold to reorder',
         reorderReset: 'Reset order',
@@ -180,18 +174,19 @@ window.__ModuleLoader__.load({
 
     // ---------- preferences ----------
     const DEFAULTS = {
-      _v: 17,                // schema version; see MIGRATIONS below
+      _v: 18,                // schema version; see MIGRATIONS below
       cols: 1,               // island layout columns: 1..N (N = all in one row)
       pos: null,             // {x,y} from dragging in float mode
       enabled: true,
       dockMode: 'docked',    // 'float' | 'docked' — dock by default (native sidebar shifts right)
-      // null = default rule: migrate everything EXCEPT new-session & account.
-      // An array = the explicit ids the user selected to migrate.
+      // null = default rule: migrate every scanned entry (including settings,
+      // new session and the account menu). Plugin widgets such as cost-meter
+      // never enter the list at all. An array = explicit ids the user picked.
       migrated: null,
-      // Additive by default: a fresh install shows the island *next to* the
-      // native sidebar. Hiding the host's own navigation is opt-in (settings
-      // page or the first-run row), never a surprise on first launch.
-      hideMigrated: false,
+      // Collect-by-default (1.5.0): migrated entries leave the native sidebar
+      // so the island is the one entry rail. Plugin widgets (cost-meter) are
+      // not entries and remain visible in the footer.
+      hideMigrated: true,
       glass: true,
       // Drop shadow. Off by default (1.4.5): with no wallpaper there is nothing
       // behind the island to lift it off, and in the light theme the old
@@ -214,7 +209,7 @@ window.__ModuleLoader__.load({
       hidden: [],            // hidden from the island itself
       size: 'md',
       showLabels: true,
-      onboarded: false,      // false -> settings shows the one-time first-run row
+      onboarded: true,       // legacy field; the first-run row was removed in 1.5.0
     };
     // Versioned preference migrations. A stored schema is upgraded step by step
     // instead of being thrown away: the old code reset every preference on any
@@ -235,6 +230,17 @@ window.__ModuleLoader__.load({
         // 1.4.5 made the drop shadow opt-in. Nobody had the switch before, so
         // the upgrade lands on "off" — the flat look the native chrome has.
         shadow: p.shadow === undefined ? false : p.shadow,
+      }),
+      17: (p) => ({
+        ...p,
+        _v: 18,
+        // 1.5.0 turns entry collection on by default. Reset the entry
+        // selection to the new default rule (everything except plugin
+        // widgets) so entries that used to be excluded - settings, new
+        // session, account - join the island on the next render.
+        migrated: null,
+        hideMigrated: true,
+        onboarded: true,
       }),
     };
     function upgradePrefs(parsed) {
@@ -854,19 +860,31 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
       const l = entry && entry.label;
       return (typeof l === 'string' && l) ? l : (entry ? entry.id : '');
     }
-    // Entries excluded by default: new session, account menu, and the
-    // cost-meter "今日" card (local preference: never auto-migrate it).
-    function isDefaultExcluded(entry) {
-      const s = (entry.id || '') + ' ' + (entry.label || '');
-      return /新会话|新建会话|new\s*session|account|账号|账户|今日/i.test(s);
-    }
+    // Default rule (1.5.0): every scanned entry belongs in the island.
+    // Plugin widgets are not entries: the scanner drops cost-meter's footer
+    // controls before they reach this list (see isPluginWidgetButton).
     function defaultMigratedIds(entries) {
-      return entries.filter((e) => !isDefaultExcluded(e)).map((e) => e.id);
+      return entries.map((e) => e.id);
     }
     function isMigrated(entry, prefs) {
       if (Array.isArray(prefs.migrated)) return prefs.migrated.includes(entry.id);
-      // Default rule: everything except new-session & account.
-      return !isDefaultExcluded(entry);
+      return true;
+    }
+    // The cost-meter plugin (dsh-cost-meter) renders widgets in the sidebar
+    // footer, not navigation entries. Its elements carry the plugin's own
+    // "cm-*" classes and "data-cm-*" markers; buttons inside them (model-cost
+    // expanders, 今日/历史 tabs, icon chips, ...) must never be scanned as
+    // entries, or they would become island tiles and get hidden with the
+    // native rows. Keep them in the native footer untouched.
+    const PLUGIN_WIDGET_SELECTOR = [
+      '.cm-footer-stack', '.cm-footer-chip-wrap', '.cm-chip-wrap', '.cm-icons',
+      '[data-cm-sidebar-card]', '[data-cm-display]', '[data-cm-icon-key]', '[data-cm-order-key]',
+    ].join(', ');
+    function isPluginWidgetButton(btn) {
+      if (!btn) return false;
+      const cls = typeof btn.className === 'string' ? btn.className : '';
+      if (/(^|\s)cm-[a-z]/i.test(cls)) return true;
+      return typeof btn.closest === 'function' && !!btn.closest(PLUGIN_WIDGET_SELECTOR);
     }
     // Island order (long-press drag). `prefs.order` holds the ids in the order
     // the user arranged them; anything it does not list keeps its natural
@@ -972,6 +990,8 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
         for (const btn of nodes) {
           // Session rows carry per-row icon buttons; they are not entries.
           if (typeof btn.closest === 'function' && btn.closest('[data-row-key]')) continue;
+          // Cost-meter's footer widgets are not navigation entries.
+          if (isPluginWidgetButton(btn)) continue;
           const label = btn.getAttribute('aria-label') || btn.getAttribute('title') || (btn.textContent || '').trim();
           if (!label) continue;
           if (btn.hasAttribute('data-sidebar-toggle') || /取消固定|unpin/i.test(label)) continue;
@@ -1433,28 +1453,41 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
           else document.body.removeAttribute('data-fi-docked');
           document.body.classList.toggle('fi-dock-sm', docked && prefs.size === 'sm');
           document.body.classList.toggle('fi-dock-lg', docked && prefs.size === 'lg');
-          // Measure the real top of the app frame (titlebar height). The host's
-          // --dsh-* vars are empty when data-windows-titlebar is absent, so a
-          // CSS var fallback alone left the dock at top:0 and hid the grip.
+          // Measure the real top of the app's content area. Two desktop shells
+          // put the title bar in different places:
+          //   - The Tauri wrapper pushes the whole frame down, so the frame's
+          //     top edge already sits below the title bar.
+          //   - The official Electron desktop sets html[data-windows-titlebar]
+          //     and pads the frame itself (padding-top: 40px); its rect.top
+          //     stays 0 while the sidebar content begins below the caption.
+          // Adding the frame's computed top padding covers both, and stays 0
+          // in a plain browser/fullscreen shell with no title bar.
           const measureTop = () => {
             const frame = document.querySelector('[data-slot="root"] > div[class*="_frame"]') ||
               document.querySelector('[class*="_frame"]');
-            // A shell without a title bar (the browser build, or the desktop
-            // window in fullscreen) reports top 0 — reserving 36px there left a
-            // strip of wallpaper above the dock. Only fall back to 36 when the
-            // frame cannot be found at all.
-            const topPx = frame ? Math.max(0, Math.round(frame.getBoundingClientRect().top)) : 36;
+            let topPx = 36;
+            if (frame) {
+              const padTop = parseFloat(getComputedStyle(frame).paddingTop) || 0;
+              topPx = Math.max(0, Math.round(frame.getBoundingClientRect().top + padTop));
+            }
             document.documentElement.style.setProperty('--fi-dock-top', topPx + 'px');
           };
+          const titlebarObserver = typeof MutationObserver === 'function'
+            ? new MutationObserver(measureTop)
+            : null;
+          if (titlebarObserver) titlebarObserver.observe(document.documentElement, {
+            attributes: true, attributeFilter: ['data-windows-titlebar', 'data-fullscreen'],
+          });
           measureTop();
           const t = setTimeout(measureTop, 800);
-          // Window resize / zoom / fullscreen moves the frame's top edge; the
-          // dock used to keep the value measured at mount and slid under the
-          // titlebar.
+          // Window resize / zoom / fullscreen moves the frame's top edge or the
+          // caption height; the dock used to keep the value measured at mount
+          // and slid under the titlebar.
           window.addEventListener('resize', measureTop);
           return () => {
             clearTimeout(t);
             window.removeEventListener('resize', measureTop);
+            if (titlebarObserver) titlebarObserver.disconnect();
             document.body.removeAttribute('data-fi-docked');
             document.body.classList.remove('fi-dock-sm');
             document.body.classList.remove('fi-dock-lg');
@@ -2143,18 +2176,6 @@ body.fi-native-compact [data-slot="sidebar"] [class*="_regionArea"] { flex: 0 1 
         h('input', { type: 'checkbox', className: 'fi-switch', checked: !!prefs[key], onChange: (e) => edit(key, e.target.checked), 'aria-label': label }));
 
       return h('div', { className: 'fi-settings' },
-        // One-time first-run row: a fresh install never hides the host's own
-        // navigation behind the user's back. Dismissing keeps both visible.
-        !prefs.onboarded && row(tr('onboardTitle'), tr('onboardHint'),
-          h('div', { style: { display: 'flex', gap: '6px', flex: 'none' } },
-            h('button', {
-              className: 'fi-mini', type: 'button',
-              onClick: () => setPrefs({ hideMigrated: true, onboarded: true }),
-            }, tr('onboardAction')),
-            h('button', {
-              className: 'fi-mini', type: 'button',
-              onClick: () => setPrefs({ onboarded: true }),
-            }, tr('onboardLater')))),
         // Entry migration — staged; must click 保存 to apply.
         row(tr('migrationTitle'), tr('migrationHint'), null),
         h('div', { className: 'fi-entry-toolbar' },

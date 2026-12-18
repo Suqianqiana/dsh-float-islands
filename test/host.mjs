@@ -20,6 +20,7 @@ export function sidebarHtml(options = {}) {
   const panels = options.panels || ['插件', '插件商店', '定时任务'];
   const foot = options.foot || '知识中心';
   const account = options.account || '账号菜单';
+  const settings = options.settings || '设置';
   const rows = panels.map((label) =>
     '        <div class="_panelEntry"><button aria-label="' + label + '">' + SVG + label + '</button></div>'
   ).join('\n');
@@ -36,7 +37,7 @@ export function sidebarHtml(options = {}) {
     '    </nav>',
     '    <div class="_scrollRegion"><div class="_regionArea"><button aria-label="工作区甲">WS</button></div></div>',
     '    <div class="_footArea"><button aria-label="' + foot + '">' + SVG + foot + '</button><div class="cm-footer-stack">今日 0</div></div>',
-    '    <div class="_settingsArea"><button aria-label="' + account + '">ACC</button></div>',
+    '    <div class="_settingsArea"><button aria-label="' + account + '">ACC</button><button aria-label="' + settings + '">SET</button></div>',
     '   </div>',
     '  </aside>',
     '  <main data-slot="main"></main>',

@@ -2,6 +2,28 @@
 
 All notable changes to Float Islands. The format follows Keep a Changelog and the project uses SemVer.
 
+## [1.5.0] — 2026-12-19
+
+### Changed
+
+- **Entry collection is now the default** (`hideMigrated: true`). A fresh install moves every scanned sidebar entry into the island — panels, knowledge base, footer entries, the account menu, the new-session row and the settings entry whenever the host renders it as a button — and hides their native rows. The first-run opt-in row is removed.
+- **The default selection covers everything** (previously new session, account and cost-meter's 今日 were excluded). `migrated: null` now means "all scanned entries". Explicit selections are still supported.
+- **Schema 17 → 18**: the upgrade resets `migrated` to the new default rule, turns `hideMigrated` on and keeps every layout choice (position, columns, order, size, shadow, glass, dock switches). `onboarded` is set to true; the field is kept only for compatibility.
+- **Cost-meter footer controls are recognised and never collected**: buttons belonging to `dsh-cost-meter` (its `.cm-*` classes / `data-cm-*` markers: icon chips, model-cost expanders, Today/History tabs, card buttons) are dropped by the scanner. They stay in the native footer, are never hidden, and no longer churn the entry list with their changing titles.
+
+### Fixed
+
+- **The docked island slid under the official desktop title bar.** The official Electron desktop sets `html[data-windows-titlebar]` and pads the frame itself (`padding-top: 40px`); the frame's `rect.top` stays 0, so the old measurement put the dock at top 0 and the caption covered its first buttons. The top now adds the frame's computed `padding-top` (still 0 for a browser/fullscreen shell) and re-measures when `data-windows-titlebar` / `data-fullscreen` changes. The third-party Tauri wrapper, which pushes the whole frame down 36px, is unchanged.
+
+### Added
+
+- Preview shell `?official=1` reproduces the official Electron layout (frame padding, no body push) to verify the dock starts below the caption.
+- Regression tests: default collect-all selection, settings/new-session inclusion, cost-meter exclusion, 17 → 18 migration, official titlebar padding and pushed-frame titlebar. 58 tests pass.
+
+### Compatibility
+
+- Audited DSH 0.3.0-rc.2 (installed here) and 0.3.0-rc.4 (latest published): sidebar, layout, slots, entry-customization and settings-account UI sources are identical between the two; the 0.3.0 upgrade guides list no plugin-facing breaking change for this plugin. `engines.dsh: >=0.2.2-rc.5` passes DSH's prerelease-aware compatibility check for 0.3.0-rc.2/rc.3/rc.4. No kernel-side compatibility code change was needed beyond the titlebar fix above.
+
 ## [1.4.5] — 2026-12-11
 
 ### Fixed

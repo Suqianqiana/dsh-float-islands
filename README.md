@@ -30,7 +30,8 @@
 ## 功能
 
 - 🏝 **两种形态**：可拖动的自由浮岛，或吸附在左栏左侧的固定竖栏（dock），一键切换。
-- 🧭 **全量入口**：面板来自 `sidebar.panellist` 注册表，footer、知识中心、工作区、账号、设置来自原生按钮扫描。面板被 unpin 进原生「更多」菜单、侧栏折叠成窄轨时，浮岛里仍然在。
+- 🧭 **全量入口**：面板来自 `sidebar.panellist` 注册表，footer、知识中心、工作区、账号、设置、新建会话来自原生按钮扫描。面板被 unpin 进原生「更多」菜单、侧栏折叠成窄轨时，浮岛里仍然在。
+- 📦 **默认全量收纳**（1.5.0）：新装即把扫描到的全部入口收进浮岛并隐藏对应原生行（包含设置、新建会话、账号菜单）；计费统计插件（`dsh-cost-meter`）的费用图标 / 模型费用展开 / 今日·历史标签等页脚控件会被识别出来，**不当作入口、不收纳、也不隐藏**，继续留在原生侧栏底部。
 - 🖱 **可拖动 + 可调列数**：抓 ⠿ 拖动；拖右侧边框从 1 列切到全部一行。
 - 🪟 **液态玻璃跟随**（1.4.0）：壁纸引擎打开「左侧栏液态玻璃」时，浮岛套用**同一张配方**——同一个玻璃色、同一道釉光、同一份雾化与饱和度，拖动它的滑杆浮岛当帧同步；关掉壁纸引擎的开关，浮岛立刻回到自己的玻璃。
 - 🎨 **壁纸共存**：半透明毛玻璃 + DSH 主题 token，检测到壁纸引擎/皮肤时自动换成更克制的玻璃层，绝不铺不透明画布。
@@ -72,7 +73,7 @@ https://cdn.jsdelivr.net/gh/Suqianqiana/dsh-float-islands@main/market/index.json
 每个 Release 都附带打包好的 tar.gz，可以直接当安装目标：
 
 ```bash
-dsh --profile web plugin add https://github.com/Suqianqiana/dsh-float-islands/releases/download/v1.4.5/dsh-float-islands-1.4.5.tgz
+dsh --profile web plugin add https://github.com/Suqianqiana/dsh-float-islands/releases/download/v1.5.0/dsh-float-islands-1.5.0.tgz
 ```
 
 > 修改 `client.js` 后刷新页面即可；修改 `package.json` 里的 `dsh.client` 声明需要完全重启 DSH。
@@ -83,7 +84,7 @@ dsh --profile web plugin add https://github.com/Suqianqiana/dsh-float-islands/re
 | --- | --- | --- |
 | 启用浮岛栏 | 开 | 关闭后恢复原生界面，浮岛不渲染 |
 | 吸附到左侧栏 | 开 | 吸附后是固定竖栏；关掉变可拖动的浮岛 |
-| 隐藏已迁移的原生入口 | **关**（新装）/ 沿用旧值 | 开启后，勾选的入口从原生侧栏消失；这是可选行为，不会默认替你改界面 |
+| 隐藏已迁移的原生入口 | **开** | 默认把已迁移的入口从原生侧栏隐藏，只留浮岛这一列入入口；关掉则浮岛与原生侧栏并存 |
 | 毛玻璃效果 | 开 | 壁纸引擎启用时自动切到更轻的玻璃层；没开壁纸时浮岛直接采用系统侧栏底色 |
 | 浮岛阴影 | **关** | 给浮岛加投影。关掉（默认）就是和系统侧栏一样的平铺面；想要"浮在内容上"的卡片感再打开 |
 | 跟随左侧栏液态玻璃 | 开 | 壁纸引擎开「左侧栏液态玻璃」时，浮岛套用同一张配方并实时跟随 |
@@ -94,12 +95,12 @@ dsh --profile web plugin add https://github.com/Suqianqiana/dsh-float-islands/re
 | 图标尺寸 | 中 | 小 / 中 / 大 |
 | 浮岛列数 | 1 | 1 列竖排，最大为全部一行 |
 | 浮岛位置 | — | 拖动后的坐标；「复位位置」可拉回默认 |
-| 入口迁移 | 除新会话/账号外全选 | 勾选进入浮岛的入口，改完点「保存入口迁移」 |
+| 入口迁移 | 全部入口 | 勾选进入浮岛的入口。默认全选（设置、新建会话、账号菜单都包含）；计费统计插件的页脚控件不是入口，不会出现在这里 |
 
 ## 兼容性
 
-- DSH 0.2.2-rc.5 实测；`engines.dsh` 声明为 `>=0.2.2-rc.5`。
-- 桌面端外壳有顶栏时，浮岛从顶栏下方开始；**浏览器端/全屏没有顶栏时从 0 开始**，不留空白（1.4.0 修复）。
+- DSH 0.2.2-rc.5 起可用；`engines.dsh` 声明为 `>=0.2.2-rc.5`（DSH 的兼容检查会放行 0.3.0-rc.2 及以上预发布版）。已对照 0.3.0-rc.2 与 0.3.0-rc.4 的内核 UI 包：侧栏、布局与槽位契约一致，无需额外迁移。
+- 桌面端外壳有顶栏时，浮岛从顶栏下方开始：第三方 Tauri 外壳把整个 frame 下推、官方 Electron 桌面端给 frame 自身加顶栏内边距（`html[data-windows-titlebar]`），两种都按实际内容起点计算；**浏览器端/全屏没有顶栏时从 0 开始**，不留空白。
 - 面板通道依赖 `ctx.slots.entriesOfSlot` 与 `ctx.layout.selectPanel`；宿主缺任一接口时自动退化为纯 DOM 扫描。
 - 与壁纸引擎、皮肤中心、其他右栏类插件共存：只读侧栏 DOM，只在侧栏内部改可见性。
 
@@ -136,7 +137,7 @@ dsh --profile web plugin add https://github.com/Suqianqiana/dsh-float-islands/re
 ```bash
 npm install
 npm run check   # node --check 三个入口文件
-npm test        # jsdom 回归套件（54 个用例）
+npm test        # jsdom 回归套件（58 个用例）
 ```
 
 测试用仿真宿主壳加载真实 `client.js` 渲染浮岛与设置页，覆盖入口扫描、注册表兜底、空扫描保护、偏好迁移、i18n、侧栏底部空带、隐藏属性抗重渲染、液态玻璃跟随与吸附三个开关。

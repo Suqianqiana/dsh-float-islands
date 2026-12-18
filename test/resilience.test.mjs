@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHost, mount, sidebarHtml } from './host.mjs';
 
+const ALL_ENTRIES = ['插件', '插件商店', '定时任务', '知识中心', '账号菜单', '设置', '新建会话'];
+const REORDERED = ['插件商店', '定时任务', '插件', '知识中心', '账号菜单', '设置', '新建会话'];
+const STORED_ORDER = ['知识中心', '插件', '插件商店', '定时任务', '账号菜单', '设置', '新建会话'];
+
 test('a panel row that disappears keeps its tile and falls back to selectPanel', async (t) => {
   const host = await createHost(sidebarHtml());
   const app = await mount(host, { prefs: { _v: 16, hideMigrated: true } });
@@ -18,10 +22,10 @@ test('an empty scan never wipes the island', async (t) => {
   const host = await createHost(sidebarHtml());
   const app = await mount(host);
   t.after(() => app.teardown());
-  assert.equal(app.tiles().length, 4);
+  assert.equal(app.tiles().length, ALL_ENTRIES.length);
   host.w.document.querySelectorAll('[data-slot="sidebar"] button').forEach((el) => el.remove());
   await app.settle(160);
-  assert.equal(app.tiles().length, 4, 'a transient unrender must keep the last known entries');
+  assert.equal(app.tiles().length, ALL_ENTRIES.length, 'a transient unrender must keep the last known entries');
 });
 
 test('session-row buttons inside the sidebar are not entries', async (t) => {
@@ -47,7 +51,7 @@ test('a tile keeps its icon after its row is unpinned at runtime', async (t) => 
 test('the account menu is relocated next to the island tile (1.3.1)', async (t) => {
   const host = await createHost(sidebarHtml());
   // Account is excluded by default, so opt it in explicitly like a user would.
-  const app = await mount(host, { prefs: { _v: 16, hideMigrated: true, migrated: ['账号菜单'] } });
+  const app = await mount(host, { prefs: { _v: 18, hideMigrated: true, migrated: ['账号菜单'] } });
   t.after(() => app.teardown());
   assert.ok(app.tiles().includes('账号菜单'), 'account entry is migrated into the island');
 
@@ -69,7 +73,7 @@ test('the account menu is relocated next to the island tile (1.3.1)', async (t) 
 
 test('the account menu sits to the right of the clicked tile (1.3.1-rc.2)', async (t) => {
   const host = await createHost(sidebarHtml());
-  const app = await mount(host, { prefs: { _v: 16, hideMigrated: true, migrated: ['账号菜单'] } });
+  const app = await mount(host, { prefs: { _v: 18, hideMigrated: true, migrated: ['账号菜单'] } });
   t.after(() => app.teardown());
 
   const tile = app.tile('账号菜单');
@@ -178,7 +182,7 @@ test('a hidden entry leaves no hole when its wrapper is not a button (1.3.1-rc.5
   const card = doc.querySelector('.cm-footer-stack');
   Object.defineProperty(card, 'offsetWidth', { value: 240, configurable: true });
   Object.defineProperty(card, 'offsetHeight', { value: 48, configurable: true });
-  const app = await mount(host, { prefs: { _v: 16, hideMigrated: true, migrated: ['Remote'] } });
+  const app = await mount(host, { prefs: { _v: 18, hideMigrated: true, migrated: ['Remote'] } });
   t.after(() => app.teardown());
   await app.settle(260);
   assert.equal(wrap.getAttribute('data-fi-foot-hidden'), '1', 'the wrapper itself is collapsed');
@@ -198,7 +202,7 @@ test('a host re-render cannot un-hide a migrated entry (1.3.1-rc.6)', async (t) 
   const card = doc.querySelector('.cm-footer-stack');
   Object.defineProperty(card, 'offsetWidth', { value: 240, configurable: true });
   Object.defineProperty(card, 'offsetHeight', { value: 48, configurable: true });
-  const app = await mount(host, { prefs: { _v: 16, hideMigrated: true, migrated: ['Remote'] } });
+  const app = await mount(host, { prefs: { _v: 18, hideMigrated: true, migrated: ['Remote'] } });
   t.after(() => app.teardown());
   await app.settle(260);
   assert.equal(btn.getAttribute('data-fi-hidden'), '1');
@@ -304,6 +308,39 @@ test('a shell without a title bar does not reserve one (1.4.0)', async (t) => {
   assert.equal(root.style.getPropertyValue('--fi-dock-top'), '0px', 'no invented title bar');
 });
 
+test('the official desktop caption padding is part of the dock top (1.5.0)', async (t) => {
+  // Official Electron desktop: html[data-windows-titlebar] and the frame
+  // itself carries padding-top: 40px, while its rect.top stays 0. Measuring
+  // only rect.top put the dock at 0 and let the caption cover its first tile.
+  const html = sidebarHtml().replace(
+    '<div class="pI_x6G_frame">',
+    '<div class="pI_x6G_frame" style="padding-top: 40px">'
+  );
+  const host = await createHost(html);
+  const root = host.w.document.documentElement;
+  root.setAttribute('data-windows-titlebar', '');
+  root.style.setProperty('--dsh-windows-titlebar-height', '40px');
+  const app = await mount(host, { prefs: { _v: 18 } });
+  t.after(() => app.teardown());
+  await app.settle(200);
+  assert.equal(root.style.getPropertyValue('--fi-dock-top'), '40px',
+    'the dock starts below the caption-drawn title bar');
+});
+
+test('a wrapper that pushes the frame down keeps its frame top (1.5.0)', async (t) => {
+  // Tauri wrapper: the whole frame already sits 36px down; its own padding is 0.
+  const host = await createHost(sidebarHtml());
+  const frame = host.w.document.querySelector('[class*="_frame"]');
+  frame.getBoundingClientRect = () => ({
+    x: 0, y: 36, top: 36, bottom: 936, left: 0, right: 1400, width: 1400, height: 900,
+    toJSON() { return this; },
+  });
+  const app = await mount(host, { prefs: { _v: 18 } });
+  t.after(() => app.teardown());
+  await app.settle(200);
+  assert.equal(host.w.document.documentElement.style.getPropertyValue('--fi-dock-top'), '36px');
+});
+
 test('a stale column count can never leave a dead column (1.4.1)', async (t) => {
   const host = await createHost(sidebarHtml());
   const app = await mount(host, { prefs: { _v: 16, cols: 99 } });
@@ -338,7 +375,7 @@ test('a footer wrapper that is not display:contents still releases its empty she
   const card = doc.querySelector('.cm-footer-stack');
   Object.defineProperty(card, 'offsetWidth', { value: 240, configurable: true });
   Object.defineProperty(card, 'offsetHeight', { value: 48, configurable: true });
-  const app = await mount(host, { prefs: { _v: 16, hideMigrated: true, migrated: ['Remote'] } });
+  const app = await mount(host, { prefs: { _v: 18, hideMigrated: true, migrated: ['Remote'] } });
   t.after(() => app.teardown());
   await app.settle(260);
   assert.equal(shell.getAttribute('data-fi-foot-hidden'), '1', 'the hidden entry shell is collapsed');
@@ -369,7 +406,7 @@ test('long-press a tile and drag it into another slot (1.4.3)', async (t) => {
   const host = await createHost(sidebarHtml());
   const app = await mount(host);
   t.after(() => app.teardown());
-  assert.deepEqual(app.tiles(), ['插件', '插件商店', '定时任务', '知识中心'], 'natural order first');
+  assert.deepEqual(app.tiles(), ALL_ENTRIES, 'natural order first');
 
   const tiles = stackTiles(app);
   pointer(host.w, tiles[0], 'pointerdown', 22, 22);
@@ -382,9 +419,9 @@ test('long-press a tile and drag it into another slot (1.4.3)', async (t) => {
   pointer(host.w, host.w.document, 'pointerup', 22, 144);
   await app.settle(140);
 
-  assert.deepEqual(app.tiles(), ['插件商店', '定时任务', '插件', '知识中心'],
+  assert.deepEqual(app.tiles(), REORDERED,
     'the pressed tile lands after 定时任务');
-  assert.deepEqual(app.prefs()?.order, ['插件商店', '定时任务', '插件', '知识中心'],
+  assert.deepEqual(app.prefs()?.order, REORDERED,
     'the arrangement is persisted');
 });
 
@@ -392,7 +429,7 @@ test('the stored arrangement is applied on mount (1.4.3)', async (t) => {
   const host = await createHost(sidebarHtml());
   const app = await mount(host, { prefs: { _v: 16, order: ['知识中心', '插件'] } });
   t.after(() => app.teardown());
-  assert.deepEqual(app.tiles(), ['知识中心', '插件', '插件商店', '定时任务'],
+  assert.deepEqual(app.tiles(), STORED_ORDER,
     'listed ids first in their order, unlisted ones keep their natural place after');
 });
 
@@ -416,7 +453,7 @@ test('a long press without dragging never activates the entry (1.4.3)', async (t
   assert.equal(hits, 0, 'a long press must not open a panel');
   assert.deepEqual(app.layoutCalls, [], 'and must not fall through to the layout service');
   assert.equal(app.prefs()?.order, undefined, 'and must not write an order');
-  assert.deepEqual(app.tiles(), ['插件', '插件商店', '定时任务', '知识中心']);
+  assert.deepEqual(app.tiles(), ALL_ENTRIES);
 });
 
 test('a short press still activates the entry (1.4.3)', async (t) => {
@@ -453,7 +490,7 @@ test('moving before the hold completes cancels the reorder (1.4.3)', async (t) =
   await app.settle(80);
 
   assert.equal(app.prefs()?.order, undefined, 'no arrangement is written');
-  assert.deepEqual(app.tiles(), ['插件', '插件商店', '定时任务', '知识中心']);
+  assert.deepEqual(app.tiles(), ALL_ENTRIES);
   assert.equal(host.w.document.querySelectorAll('.fi-reordering').length, 0, 'no gesture state is left behind');
 });
 
@@ -469,7 +506,7 @@ test('the settings page documents the gesture and can reset the order (1.4.3)', 
   reset.dispatchEvent(new host.w.MouseEvent('click', { bubbles: true, cancelable: true }));
   await app.settle(120);
   assert.deepEqual(app.prefs()?.order, [], 'the order is cleared');
-  assert.deepEqual(app.tiles(), ['插件', '插件商店', '定时任务', '知识中心'], 'and the island returns to natural order');
+  assert.deepEqual(app.tiles(), ALL_ENTRIES, 'and the island returns to natural order');
 });
 
 // ---------- shared tooltip (1.4.3) ----------
@@ -580,7 +617,7 @@ test('a reorder drag previews with transforms and never reorders the DOM (1.4.4)
   pointer(host.w, host.w.document, 'pointerup', 22, 144);
   await app.settle(160);
 
-  assert.deepEqual(app.tiles(), ['插件商店', '定时任务', '插件', '知识中心'], 'the release commits the new order');
+  assert.deepEqual(app.tiles(), REORDERED, 'the release commits the new order');
   await app.settle(340);   // the dragged tile is still flying into its slot
   const left = [...app.islandHost.querySelectorAll('.fi-tile')].filter((el) => el.style.transform);
   assert.equal(left.length, 0, 'no preview transform is left behind');

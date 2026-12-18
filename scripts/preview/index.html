@@ -63,6 +63,20 @@
   }
   .titlebar .winbtns { margin-left: auto; display: flex; gap: 16px; color: #6f6f7a; font-size: 12px; }
   .frame { display: flex; height: calc(100vh - 36px); }
+  /* ?official=1 mirrors the official Electron desktop: no separate body-pushed
+     bar; html[data-windows-titlebar] and the frame itself keeps a 40px
+     padding-top for the caption. The island must start below that caption. */
+  body.fi-official .titlebar { display: none; }
+  body.fi-official .frame {
+    position: relative; height: 100vh;
+    padding-top: var(--dsh-windows-titlebar-height, 40px);
+  }
+  body.fi-official .frame::before {
+    content: ""; position: absolute; inset: 0 0 auto;
+    height: var(--dsh-windows-titlebar-height, 40px);
+    background: #151519; border-bottom: 1px solid #23232a;
+  }
+  body.fi-official.fi-light .frame::before { background: #f7f7f9; border-bottom-color: #e6e6ea; }
 
   /* ---------- sidebar ---------- */
   /* Mirrors the real shell: the <aside> is transparent and the column surface
@@ -230,8 +244,13 @@
     const theme = params.get('theme') || 'dark';
     const cols = Math.max(1, Number(params.get('cols') || 1));
     if (theme === 'light') document.body.classList.add('fi-light');
+    if (params.get('official') === '1') {
+      document.body.classList.add('fi-official');
+      document.documentElement.setAttribute('data-windows-titlebar', '');
+      document.documentElement.style.setProperty('--dsh-windows-titlebar-height', '40px');
+    }
     const prefs = {
-      _v: 17, cols, pos: mode === 'float' ? { x: 276, y: 302 } : null, enabled: true,
+      _v: 18, cols, pos: mode === 'float' ? { x: 276, y: 302 } : null, enabled: true,
       dockMode: mode === 'float' ? 'float' : 'docked',
       migrated: null, hideMigrated: true, glass: true,
       shadow: params.get('shadow') === '1', position: 'left', offset: 268,
